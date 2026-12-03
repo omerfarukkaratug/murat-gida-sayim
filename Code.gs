@@ -4085,8 +4085,16 @@ function miniKatalog() {
 function miniListeHesapla(adet) {
   var kat = miniKatalog(), aday = {}, ayar = dbAyar();
   if (ayar) { try { var r = dbCagir(ayar, 'mini_sayim_aday', {}); if (r && r.status === 'ok') aday = r.urunler || {}; } catch (e) { gunlukYaz('veritabani', 'mini sayım', 'Aday verisi alınamadı: ' + e, true); } }
-  var son = {};   // stok kodu / barkod → son mini sayım [gün, fark]
-  miniKayitlar(30).forEach(function (r) { var k = String(r[5] || r[3]); if (!son[k] || String(r[0]) >= son[k][0]) son[k] = [String(r[0]), Number(r[9]) || 0]; });
+  // stok kodu / barkod → son mini sayım [gün, fark]. Fark sonradan ERP'de düzeltildiyse (SAYIM-AKTAR 7 ile yazıldı ya da
+  // ERP'de elle düzeltildi: bugünkü stok sayılan adede, sayım anındaki sistem stoğundan daha yakın) fark kapanmış sayılır.
+  var son = {};
+  miniKayitlar(30).forEach(function (r) {
+    var k = String(r[5] || r[3]); if (son[k] && String(r[0]) + String(r[1]) < son[k][2]) return;
+    var fark = Number(r[9]) || 0, u = kat[String(r[3])];
+    if (fark && String(r[13] || '')) fark = 0;
+    else if (fark && u && !isNaN(u.stok) && r[7] !== '' && Math.abs(u.stok - Number(r[8])) < Math.abs(u.stok - Number(r[7]))) fark = 0;
+    son[k] = [String(r[0]), fark, String(r[0]) + String(r[1])];
+  });
   var bugun = miniGun(), sinir14 = Utilities.formatDate(new Date(Date.now() - 14 * 86400000), 'Europe/Istanbul', 'yyyy-MM-dd');
   var sinir90 = Utilities.formatDate(new Date(Date.now() - 90 * 86400000), 'Europe/Istanbul', 'yyyy-MM-dd');
   var gorulen = {}, liste = [];
@@ -4113,21 +4121,50 @@ function miniListeHesapla(adet) {
   liste.sort(function (x, y) { return y[5] - x[5]; });
   return liste.slice(0, adet);
 }
+function miniListeOku() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('MiniListe');
+  if (!sh || sh.getLastRow() < 1) return null;
+  var bas = sh.getRange(1, 1, 1, 3).getValues()[0], n = sh.getLastRow() - 1;
+  var liste = n > 0 ? sh.getRange(2, 1, n, 6).getValues().map(function (r) {
+    return [String(r[0]), String(r[1]), String(r[2]), String(r[3]), r[4] ? String(r[4]).split(' · ') : [], Number(r[5]) || 0];
+  }) : [];
+  return { gun: String(bas[0]), surum: String(bas[1]), adet: Number(bas[2]) || 0, liste: liste };
+}
+function miniListeYaz(k) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('MiniListe');
+  if (!sh) { sh = ss.insertSheet('MiniListe'); try { sh.hideSheet(); } catch (e) {} }
+  sh.clearContents();
+  sh.getRange(1, 1, 1, 3).setNumberFormat('@').setValues([[k.gun, k.surum, k.adet]]);
+  if (k.liste.length) {
+    var r = sh.getRange(2, 1, k.liste.length, 6); r.setNumberFormat('@');
+    r.setValues(k.liste.map(function (x) { return [x[0], x[1], x[2], x[3], (x[4] || []).join(' · '), String(x[5])]; }));
+  }
+}
+function miniAdetAyar() { return Math.max(5, Math.min(2000, parseInt(PropertiesService.getScriptProperties().getProperty('MINI_SAYIM_ADET') || '20', 10) || 20)); }
 function miniSayim(p, callback) {
   var auth = kimlikOnbellek(p.user, p.pass);
   if (!auth.ok) return outJson({ status: 'error', kimlik: true, message: 'Giriş gerekli' }, callback);
   var ne = String(p.ne || 'liste'), props = PropertiesService.getScriptProperties(), gun = miniGun();
   var rapor = auth.role === 'yonetici' || auth.permissions.indexOf('rapor') !== -1;
   if (ne === 'liste') {
-    var kayit = null; try { kayit = JSON.parse(props.getProperty('MINI_SAYIM_LISTE') || 'null'); } catch (e) { kayit = null; }
-    if (!kayit || kayit.gun !== gun || p.yenile === '1' && rapor) {
-      var adet = Math.max(5, Math.min(300, parseInt(props.getProperty('MINI_SAYIM_ADET') || '20', 10) || 20));
-      kayit = { gun: gun, liste: miniListeHesapla(adet) };
-      props.setProperty('MINI_SAYIM_LISTE', JSON.stringify(kayit));
-    }
+    var kayit = null; try { kayit = miniListeOku(); } catch (e) { kayit = null; }
+    var surum = props.getProperty('KATALOG_VERSION') || '', adet = miniAdetAyar();
     var sayilan = {};
     miniKayitlar(1).forEach(function (r) { if (String(r[10]) === gun) sayilan[String(r[3])] = { kim: String(r[2]), m: Number(r[8]) }; });
-    return outJson({ status: 'ok', gun: gun, rapor: rapor, adet: parseInt(props.getProperty('MINI_SAYIM_ADET') || '20', 10) || 20, liste: kayit.liste.map(function (x) {
+    if (!kayit || kayit.gun !== gun || kayit.adet !== adet || kayit.surum !== surum || p.yenile === '1' && rapor) {
+      var kilit = LockService.getScriptLock();
+      if (kilit.tryLock(20000)) {
+        try {
+          var yeniListe = miniListeHesapla(adet), icinde = {};
+          yeniListe.forEach(function (x) { icinde[x[0]] = true; });
+          // Bugün sayılmış ürünler (hesap artık dışarıda bıraksa da) listede kalsın → "Saydıklarım"da görünsün
+          if (kayit && kayit.gun === gun) kayit.liste.forEach(function (x) { if (sayilan[x[0]] && !icinde[x[0]]) { yeniListe.push(x); icinde[x[0]] = true; } });
+          kayit = { gun: gun, surum: surum, adet: adet, liste: yeniListe };
+          miniListeYaz(kayit);
+        } finally { kilit.releaseLock(); }
+      } else if (!kayit) return outJson({ status: 'error', message: 'Liste hazırlanıyor, biraz sonra tekrar dene' }, callback);
+    }
+    return outJson({ status: 'ok', gun: gun, rapor: rapor, adet: adet, liste: kayit.liste.map(function (x) {
       return { b: x[0], a: x[1], k: x[2], br: x[3], neden: rapor ? x[4] : [], sayildi: sayilan[x[0]] ? sayilan[x[0]] : null };
     }) }, callback);
   }
@@ -4155,8 +4192,8 @@ function miniSayim(p, callback) {
   }
   if (ne === 'ayar') {   // günlük liste uzunluğu (yönetici / rapor yetkisi); liste hemen yeniden hesaplanır
     if (!rapor) return outJson({ status: 'error', message: 'Bu işlem için yetkin yok' }, callback);
-    var yeniAdet = Math.max(5, Math.min(300, parseInt(p.adet, 10) || 20));
-    props.setProperty('MINI_SAYIM_ADET', String(yeniAdet)); props.deleteProperty('MINI_SAYIM_LISTE');
+    var yeniAdet = Math.max(5, Math.min(2000, parseInt(p.adet, 10) || 20));
+    props.setProperty('MINI_SAYIM_ADET', String(yeniAdet)); props.deleteProperty('MINI_SAYIM_LISTE');   // eski (9 KB'a sığmayan) kayıt
     gunlukYaz('mini_sayim', String(p.user || ''), 'Mini sayım liste uzunluğu: ' + yeniAdet, false);
     return outJson({ status: 'ok', adet: yeniAdet }, callback);
   }
@@ -4421,7 +4458,7 @@ function yoneticiOzet(p, callback) {
       maddeler.push([Math.abs(tutar) >= 1000 ? 'acil' : 'uyari', 'Mini sayımda ' + farklar.length + ' üründe fark', 'Toplam ' + trSayi(Math.round(tutar * 100) / 100, 2) + ' ₺ (satış fiyatıyla). En büyükleri: ' +
         farklar.sort(function (a, b) { return Math.abs(Number(b[9]) * fiyat(String(b[3]))) - Math.abs(Number(a[9]) * fiyat(String(a[3]))); }).slice(0, 3).map(function (r) { return r[4] + ' (' + (Number(r[9]) > 0 ? '+' : '') + r[9] + ')'; }).join(', '), 'mini']);
     }
-    var lk = null; try { lk = JSON.parse(PropertiesService.getScriptProperties().getProperty('MINI_SAYIM_LISTE') || 'null'); } catch (e2) { lk = null; }
+    var lk = null; try { lk = miniListeOku(); } catch (e2) { lk = null; }
     if (lk && lk.gun === miniGun()) {
       var sayilan = {}; miniKayitlar(1).forEach(function (r) { if (String(r[10]) === lk.gun) sayilan[String(r[3])] = 1; });
       var kalan = lk.liste.filter(function (x) { return !sayilan[x[0]]; }).length;
