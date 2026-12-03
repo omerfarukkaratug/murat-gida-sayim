@@ -39,7 +39,7 @@ $LogFile          = "C:\Scripts\sayim-aktar-log.txt"
 $DurumDosyasi     = "C:\Scripts\sayim-aktar-durum.json"
 $RaporKlasoru     = "C:\Scripts\sayim-raporlari"
 $AciklamaOn       = "KRT Saha: "
-$SurumSA = "2026-11-27g"
+$SurumSA = "2026-12-03a"
 
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 $Inv = [Globalization.CultureInfo]::InvariantCulture
@@ -978,6 +978,80 @@ function Duzeltme() {
 }
 
 # ---------------------------------------------------------------------
+#  7) MINI SAYIM DUZELTMELERI: uygulamada (Mini Sayim -> Sonuclar) "ERP'ye duzelt" diye onaylanan urunler.
+#     Her urun KENDI sayildigi andaki ERP stoguyla karsilastirilir (saat-dakika); belge satir tarihli kesinlestirilir.
+#     Sayilan = raf + depo TOPLAM (mini sayim boyle sorar) -> stok bu sayiya esitlenir. Ayni urun birden cok kez
+#     onaylandiysa EN SON sayim kullanilir, digerleri de "yazildi" isaretlenir.
+# ---------------------------------------------------------------------
+function MiniDuzeltme() {
+    $durum = Durum-Uzlastir (Durum-Oku)
+    if ($durum) {
+        $acik = @($durum.geceler | Where-Object { [long]$_.fis -le 0 })
+        if ($acik.Count) { throw "Once kesinlestirilmemis belge(ler) kesinlestirilmeli ya da silinmeli: $(($acik | ForEach-Object { $_.ad }) -join ', ')" }
+    } else { $durum = [pscustomobject]@{ donem = 0; geceler = @() } }
+    if (-not (Test-Path $ErpAnahtarDosyasi)) { throw "ERP anahtari yok ($ErpAnahtarDosyasi)" }
+    $anahtar = ((Get-Content -Path $ErpAnahtarDosyasi -TotalCount 1) -as [string]).Trim()
+    Baslik "Mini sayim duzeltmeleri (uygulamada onaylananlar)"
+    $c = Invoke-RestMethod -Uri ($SunucuUrl + "?action=mini_duzeltme&ne=liste&anahtar=" + [uri]::EscapeDataString($anahtar)) -Method Get -TimeoutSec 120 -UserAgent "KRT-Saha-Sayim/1.0"
+    if ($c -is [string]) { $c = JsonNesne (JsonCoz $c) }
+    if (-not $c -or [string]$c.status -ne "ok") { throw "Sunucudan alinamadi: $(if ($c) { $c.message } else { 'bos yanit' })" }
+    $ham = @($c.satirlar)
+    if (-not $ham.Count) { Write-Host "  Onaylanmis, ERP'ye yazilmamis duzeltme yok. (Uygulamada: Gunun Mini Sayimi -> Sonuclar -> isaretle -> ERP'ye duzelt)" -ForegroundColor Yellow; return }
+    $sonT = (@($durum.geceler) | ForEach-Object { [datetime]$_.T } | Sort-Object | Select-Object -Last 1)
+    # [kayit, kod, barkod, ad, adet, birim, reyon, epoch, personel] bicimine (Eslestir icin)
+    $satirlar = @(); $rows = @()
+    foreach ($h in $ham) {
+        $t = [datetime]::ParseExact(([string]$h.tarih).Substring(0, 10) + " " + ([string]$h.saat).PadRight(8, '0').Substring(0, 8), "yyyy-MM-dd HH:mm:ss", $Inv)
+        $rows += [pscustomobject]@{ id = [string]$h.id; T = $t; kod = ([string]$h.kod).Trim(); barkod = ([string]$h.barkod).Trim(); ad = [string]$h.ad; m = [double]$h.sayilan; kim = [string]$h.kim }
+        $satirlar += ,@("", ([string]$h.kod).Trim(), ([string]$h.barkod).Trim(), [string]$h.ad, 0, "", "", 0, "")
+    }
+    $esle = Eslestir $satirlar
+    $son = @{}; $tumIdler = @{}; $atla = @()
+    foreach ($r in ($rows | Sort-Object T)) {
+        $sid = if ($r.kod -and $esle.ContainsKey("K:" + $r.kod)) { $esle["K:" + $r.kod] } elseif ($esle.ContainsKey("B:" + $r.barkod)) { $esle["B:" + $r.barkod] } else { $null }
+        if (-not $sid) { $atla += "$($r.ad) ($($r.barkod)): ERP'de bulunamadi"; continue }
+        if ($sonT -and $r.T -le $sonT) { $atla += "$($r.ad): sayim zamani ($($r.T.ToString('dd.MM HH:mm'))) son sayim belgesinden ($($sonT.ToString('dd.MM HH:mm'))) once - urunu yeniden saydirin"; continue }
+        if (-not $tumIdler.ContainsKey([long]$sid)) { $tumIdler[[long]$sid] = @() }
+        $tumIdler[[long]$sid] += $r.id
+        $son[[long]$sid] = $r   # sirali: en son sayim kalir
+    }
+    foreach ($a in $atla) { Uyari $a }
+    if (-not $son.Count) { Write-Host "  Yazilacak duzeltme kalmadi." -ForegroundColor Yellow; return }
+    $tMap = @{}; foreach ($k in $son.Keys) { $tMap[[long]$k] = $son[$k].T }
+    $Tmax = ($son.Values | ForEach-Object { $_.T } | Sort-Object | Select-Object -Last 1).AddMinutes(1)
+    $bilgi = ErpBilgi @($son.Keys) $Tmax $tMap
+    $plan = @(); $fz = 0.0; $ek = 0.0
+    Write-Host ""
+    Write-Host ("  {0,-12} {1,-38} {2,-11} {3,10} {4,10} {5,10} {6,14}" -f "Stok kodu", "Urun", "Sayildi", "ERP o an", "Sayilan", "Fark", "Fark TL") -ForegroundColor Cyan
+    foreach ($sid in $son.Keys) {
+        $r = $son[$sid]; $x = $bilgi[[long]$sid]; if (-not $x) { Uyari "$($r.ad): ERP karti okunamadi"; continue }
+        $u = @{ depo = 0.0; raf = $r.m; mod = "esitle"; ad = $x.ad; barkodlar = @($r.barkod) }
+        $st = Satirlar $u @($x.barkodlar.Values) @($r.barkod)
+        if (-not $st) { Uyari "$($x.ad): ERP kartinda adet barkodu yok, atlandi"; continue }
+        $fark = $st.hedefToplam - $st.stokToplam; $tl = $fark * $x.alis
+        if ($tl -gt 0) { $fz += $tl } else { $ek += $tl }
+        Write-Host ("  {0,-12} {1,-38} {2,-11} {3,10} {4,10} {5,10} {6,14}" -f (Kisalt $x.kod 12), (Kisalt $x.ad 38), $r.T.ToString('dd.MM HH:mm'), (Sayi $st.stokToplam 2), (Sayi $r.m 2), (Sayi $fark 2), (Tl $tl)) -ForegroundColor $(if ([Math]::Abs($tl) -ge 1000) { 'Yellow' } else { 'Gray' })
+        $plan += @{ sid = [long]$sid; x = $x; u = $u; s = $st; fark = $fark; tarih = $r.T }
+    }
+    if (-not $plan.Count) { return }
+    Write-Host ""
+    Write-Host ("  {0} urun · fazla {1} · eksik {2} · net {3}  (son alis fiyatiyla)" -f $plan.Count, (Tl $fz), (Tl $ek), (Tl ($fz + $ek)))
+    Write-Host "  Her urun SAYILDIGI ANDAKI ERP stoguyla karsilastirildi; o andan sonraki satislar / gelenler stoktan dogru duser." -ForegroundColor DarkGray
+    if ((Read-Host "  ERP'ye duzeltme sayim belgesi yazilsin mi? EVET yazin") -cne "EVET") { Write-Host "  Yazilmadi." -ForegroundColor Yellow; return }
+    $ad = "Mini duzeltme " + $Tmax.ToString("dd.MM HH:mm") + " (" + $plan.Count + " urun)"
+    $once = @($durum.geceler).Count
+    Belge-Yaz $durum $plan $ad (Kisalt ($AciklamaOn + $ad) 100) $Tmax $Tmax $false @() $true $null
+    if (@($durum.geceler).Count -le $once) { return }   # yazilamadi
+    $belge = [string](@($durum.geceler)[-1].sayimId)
+    $idler = @(); foreach ($p in $plan) { $idler += $tumIdler[[long]$p.sid] }
+    try {
+        $y = Invoke-RestMethod -Uri ($SunucuUrl + "?action=mini_duzeltme&ne=yazildi&anahtar=" + [uri]::EscapeDataString($anahtar) + "&belge=" + [uri]::EscapeDataString("SAYIM " + $belge) + "&idler=" + [uri]::EscapeDataString($idler -join ",")) -Method Get -TimeoutSec 120 -UserAgent "KRT-Saha-Sayim/1.0"
+        if ($y -is [string]) { $y = JsonNesne (JsonCoz $y) }
+        Write-Host "  Uygulamada 'ERP'de duzeltildi' olarak isaretlendi: $($y.isaretlenen) kayit" -ForegroundColor Green
+    } catch { Uyari "Uygulamaya 'yazildi' bilgisi gonderilemedi ($($_.Exception.Message)). Belge ERP'de; ayni duzeltmeyi TEKRAR YAZMAYIN - bana haber verin." }
+}
+
+# ---------------------------------------------------------------------
 #  6) BIRLESIK ONIZLEME: butun bolumler (depo + raflar) urun urun toplanir, su anki ERP stoguyla yan yana.
 #     ERP'ye HICBIR SEY YAZMAZ. Kontrol / gondermek icin tek Excel dosyasi. (Kesin fark her gecenin kendi
 #     anina gore aktarimda hesaplanir; buradaki "su anki stok" kaba bir bakistir.)
@@ -1066,10 +1140,11 @@ try {
         Write-Host "  4) Sayilmayanlar     (ERP'de stogu olup hic okutulmayan urunler listesi)"
         Write-Host "  6) Birlesik onizleme (butun bolumler urun urun tek Excel'de; ERP'ye YAZMAZ)"
         Write-Host "  5) Tek urun duzelt   (kesinlesmis bir gecede yanlis sayilan urunu simdi yeniden sayip duzeltir)"
+        Write-Host "  7) Mini sayim duzeltmeleri (uygulamada 'ERP'ye duzelt' onaylananlar; her urun sayildigi saate gore)"
         Write-Host "  0) Cikis"
         $s = Read-Host "  Secim"
         try {
-            switch ($s) { "1" { Gece-Aktar } "2" { Kontrol } "3" { Sil } "4" { Sayilmayanlar } "5" { Duzeltme } "6" { Onizleme } }
+            switch ($s) { "1" { Gece-Aktar } "2" { Kontrol } "3" { Sil } "4" { Sayilmayanlar } "5" { Duzeltme } "6" { Onizleme } "7" { MiniDuzeltme } }
         } catch { Hata $_.Exception.Message }
         if ($s -eq "0") { break }
     }

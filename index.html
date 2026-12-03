@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 315</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 316</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -4274,7 +4274,7 @@
     });
     return zxingLoadPromise;
   }
-  // QR OKUNMAZ (build 315): bu ekranlarda QR'ın işi yok; okunursa ürün yerine anlamsız yazı geliyordu ve motoru yavaşlatıyordu.
+  // QR OKUNMAZ (build 316): bu ekranlarda QR'ın işi yok; okunursa ürün yerine anlamsız yazı geliyordu ve motoru yavaşlatıyordu.
   // QR yalnızca Etiket > QR Etiket Doğrulama'da (etiket.html) okunur. codabar: gıdada yok, yanlış okuma kaynağı.
   var BARCODE_FORMATS = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'];
   // iPhone kamerayı varsayılan olarak DÜŞÜK çözünürlükte (640×480) açar; barkod
@@ -4472,7 +4472,7 @@
       for(i = 0; i < n; i++){ g = (gri[i] - lo) * k; g = g < 0 ? 0 : g > 255 ? 255 : g; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = g; }
       t.x.putImageData(img, 0, 0);
     }
-    // KURTARMA MOTORU (build 315, ean-kurtar.js): ZBar/ML Kit'in okuyamadığı EAN-13/UPC barkodlar —
+    // KURTARMA MOTORU (build 316, ean-kurtar.js): ZBar/ML Kit'in okuyamadığı EAN-13/UPC barkodlar —
     // kalın/taşmış çubuk, yaldızlı-buruşuk folyo, barkodun hemen yanında yazı/desen (sessiz bölge yok).
     // Kenardan kenara ölçer; çubuk şişmesinden etkilenmez. Güvence: koruma çizgileri + parite + sağlama hanesi
     // + aynı karede ≥2 tarama çizgisi + ARDIŞIK 2 KAREDE aynı sonuç. Tutmazsa hiçbir şey dönmez.
@@ -5369,10 +5369,10 @@
   // 🎯 GÜNÜN MİNİ SAYIMI: sunucu her gün riskli ürünlerden kısa bir liste hazırlar (herkese aynı).
   // Kör sayım: sistem stoğu gösterilmez. Girilen adetler telefonda saklanır, Kaydet ile gider.
   // ============================================================
-  var mini = { liste: null, gun: '', rapor: false, sekme: 'liste', hata: '', yuk: false, sonuc: null, d: {} };
+  var mini = { liste: null, gun: '', rapor: false, sekme: 'liste', hata: '', yuk: false, sonuc: null, d: {}, ek: [], filtre: 'hepsi', ara: '', adet: 20, sSec: {}, sFiltre: 'farkli' };
   var miniEl = document.getElementById('miniScreen'), miniBodyEl = document.getElementById('miniBody');
-  function miniTaslakOku(){ try { var t = JSON.parse(localStorage.getItem('mkMiniTaslak') || 'null'); return t && t.d ? t : { gun: '', d: {} }; } catch(e){ return { gun: '', d: {} }; } }
-  function miniTaslakYaz(){ try { localStorage.setItem('mkMiniTaslak', JSON.stringify({ gun: mini.gun, d: mini.d })); } catch(e){} }
+  function miniTaslakOku(){ try { var t = JSON.parse(localStorage.getItem('mkMiniTaslak') || 'null'); return t && t.d ? t : { gun: '', d: {}, ek: [] }; } catch(e){ return { gun: '', d: {}, ek: [] }; } }
+  function miniTaslakYaz(){ try { localStorage.setItem('mkMiniTaslak', JSON.stringify({ gun: mini.gun, d: mini.d, ek: mini.ek })); } catch(e){} }
   function miniIstek(param, bitti){
     var auth = currentAuth(); if(!auth){ bitti('Önce giriş yap'); return; }
     if(!navigator.onLine){ bitti('İnternet yok'); return; }
@@ -5382,7 +5382,7 @@
   }
   function miniAc(sekme){
     miniEl.classList.remove('hidden'); mini.sekme = sekme || 'liste';
-    var t = miniTaslakOku(); mini.d = t.d || {}; mini.gun = t.gun || '';
+    var t = miniTaslakOku(); mini.d = t.d || {}; mini.gun = t.gun || ''; mini.ek = t.ek || [];
     miniGetir();
   }
   function miniGetir(yenile){
@@ -5390,7 +5390,8 @@
     miniIstek({ ne: 'liste', yenile: yenile ? '1' : '' }, function(err, d){
       mini.yuk = false; mini.hata = err || '';
       if(d){
-        if(d.gun !== mini.gun){ mini.d = {}; mini.gun = d.gun; miniTaslakYaz(); }   // yeni gün: eski taslak düşer
+        if(d.gun !== mini.gun){ mini.d = {}; mini.ek = []; mini.gun = d.gun; miniTaslakYaz(); }
+        if(d.adet) mini.adet = d.adet;   // yeni gün: eski taslak düşer
         mini.liste = d.liste || []; mini.rapor = !!d.rapor;
       }
       document.getElementById('miniSekmeler').classList.toggle('hidden', !mini.rapor && !hasPerm('duzelt'));
@@ -5399,7 +5400,7 @@
   }
   function miniSonucGetir(){
     mini.yuk = true; miniCiz();
-    miniIstek({ ne: 'sonuc' }, function(err, d){ mini.yuk = false; mini.hata = err || ''; if(d) mini.sonuc = d.satirlar || []; miniCiz(); });
+    miniIstek({ ne: 'sonuc', gun: '30' }, function(err, d){ mini.yuk = false; mini.hata = err || ''; if(d) mini.sonuc = d.satirlar || []; miniCiz(); });
   }
   function miniBekleyenSayi(){ return Object.keys(mini.d).filter(function(b){ return String(mini.d[b].m) !== ''; }).length; }
   function miniCiz(){
@@ -5411,54 +5412,115 @@
     if(mini.sekme === 'sonuc'){ miniBodyEl.innerHTML = miniSonucHtml(); return; }
     if(mini.yuk && !mini.liste){ miniBodyEl.innerHTML = '<div class="hint">⏳ Günün listesi hazırlanıyor…</div>'; return; }
     if(mini.hata && !mini.liste){ miniBodyEl.innerHTML = '<div class="hint" style="color:var(--red);">❌ ' + escapeHtml(mini.hata) + '</div>'; return; }
-    var l = mini.liste || [], sayildi = l.filter(function(x){ return x.sayildi; }).length;
-    var html = '<div class="hint" style="margin:0 0 10px;">Bugün <b>' + l.length + '</b> ürün · <b>' + sayildi + '</b> sayıldı. Ürünü bul, rafta ve depoda <b>toplam</b> kaç tane varsa yaz. Sistem stoğu gösterilmez.</div>' +
-      '<div style="display:flex; gap:8px; margin-bottom:10px;"><input type="text" id="miniAra" inputmode="numeric" placeholder="Barkod okut / yaz" autocomplete="off" style="flex:1; min-width:0;">' +
-      '<button type="button" id="miniKamera" class="geriBtn" style="margin:0; padding:0 14px;">📷</button>' + (mini.rapor ? '<button type="button" id="miniYenile" class="geriBtn" style="margin:0; padding:0 12px;" title="Listeyi yeniden hesapla">↻</button>' : '') + '</div>';
-    if(!l.length) return miniBodyEl.innerHTML = html + '<div class="hint">Bugün sayılacak riskli ürün çıkmadı. 👍</div>';
-    html += l.map(function(x){
+    // Liste = günün riskli ürünleri + bu telefonda eklenen "listede olmayan" ürünler (serbest sayım)
+    var l = (mini.liste || []).concat((mini.ek || []).filter(function(e){ return !(mini.liste || []).some(function(x){ return x.b === e.b; }); }).map(function(e){ return { b: e.b, a: e.a, br: e.br, ek: true, sayildi: e.sayildi || null }; }));
+    var sayildi = l.filter(function(x){ return x.sayildi; }).length;
+    var html = '<div class="hint" style="margin:0 0 10px;">Bugün <b>' + l.length + '</b> ürün · <b>' + sayildi + '</b> sayıldı. Ürünü bul, rafta ve depoda <b>toplam</b> kaç tane varsa yaz. Sistem stoğu gösterilmez. Listede olmayan bir ürünü de okutup sayabilirsin.</div>' +
+      '<div style="display:flex; gap:8px; margin-bottom:8px;"><input type="text" id="miniAra" placeholder="Barkod okut / yaz ya da ürün adı ara" autocomplete="off" value="' + escapeHtml(mini.ara) + '" style="flex:1; min-width:0;">' +
+      '<button type="button" id="miniKamera" class="geriBtn" style="margin:0; padding:0 14px;">📷</button>' + (mini.rapor ? '<button type="button" id="miniYenile" class="geriBtn" style="margin:0; padding:0 12px;" title="Listeyi yeniden hesapla">↻</button>' : '') + '</div>' +
+      '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">' +
+        [['hepsi', 'Hepsi (' + l.length + ')'], ['kalan', 'Sayılmayan (' + (l.length - sayildi) + ')'], ['sayilan', 'Sayılan (' + sayildi + ')']].map(function(f){
+          return '<button type="button" data-minifiltre="' + f[0] + '" class="geriBtn" style="margin:0; padding:6px 10px; font-size:12.5px;' + (mini.filtre === f[0] ? ' background:var(--accent); color:#fff; border-color:var(--accent);' : '') + '">' + f[1] + '</button>'; }).join('') +
+        (mini.rapor ? '<span style="margin-left:auto; font-size:12.5px; color:var(--muted);">Günlük liste <select id="miniAdet" style="width:auto; padding:5px 6px; margin-left:4px;">' + [10, 20, 30, 40, 60, 80, 100, 150, 200, 300].map(function(n){ return '<option value="' + n + '"' + (n === mini.adet ? ' selected' : '') + '>' + n + ' ürün</option>'; }).join('') + '</select></span>' : '') +
+      '</div>';
+    if(!l.length) return miniBodyEl.innerHTML = html + '<div class="hint">Bugün sayılacak riskli ürün çıkmadı. 👍 Listede olmayan bir ürünü saymak için barkodunu okut.</div>';
+    var ara = String(mini.ara || '').trim(), araK = ara.toLocaleLowerCase('tr-TR');
+    var gor = l.filter(function(x){
+      if(mini.filtre === 'kalan' && x.sayildi) return false;
+      if(mini.filtre === 'sayilan' && !x.sayildi) return false;
+      if(ara && !/^\d+$/.test(ara) && String(x.a || '').toLocaleLowerCase('tr-TR').indexOf(araK) === -1) return false;
+      return true;
+    });
+    if(!gor.length) html += '<div class="hint">Bu filtrede ürün yok.</div>';
+    html += gor.map(function(x){
       var v = mini.d[x.b] ? mini.d[x.b].m : '';
-      return '<div class="chSatir" id="mini_' + escapeHtml(x.b) + '" style="' + (x.sayildi ? 'opacity:.6;' : '') + '"><div class="ust" style="align-items:center;"><span style="min-width:0;">' + escapeHtml(x.a || x.b) + '</span>' +
+      return '<div class="chSatir" id="mini_' + escapeHtml(x.b) + '" style="' + (x.sayildi ? 'opacity:.6;' : '') + '"><div class="ust" style="align-items:center;"><span style="min-width:0;">' + escapeHtml(x.a || x.b) + (x.ek ? ' <span style="color:var(--accent); font-size:11.5px; font-weight:800;">➕ listede yoktu</span>' : '') + '</span>' +
         (x.sayildi ? '<span style="color:var(--green); white-space:nowrap; font-size:12.5px;">✓ ' + escapeHtml(x.sayildi.kim) + '</span>' :
-          '<input type="text" inputmode="decimal" data-minim="' + escapeHtml(x.b) + '" value="' + escapeHtml(String(v).replace('.', ',')) + '" placeholder="Adet" style="width:84px; flex:none; text-align:center; font-family:var(--mono); font-weight:800; padding:8px;">') + '</div>' +
-        '<div class="alt"><span>' + escapeHtml(x.b) + (x.br ? ' · ' + escapeHtml(x.br) : '') + '</span></div>' +
+          '<input type="text" inputmode="decimal" data-minim="' + escapeHtml(x.b) + '" value="' + escapeHtml(String(v).replace('.', ',')) + '" placeholder="Adet" style="width:84px; flex:none; text-align:center; font-family:var(--mono); font-weight:800; padding:8px 6px;">') + '</div>' +
+        '<div class="alt"><span>' + escapeHtml(x.b) + (x.br ? ' · ' + escapeHtml(x.br) : '') + '</span>' + (x.ek && !x.sayildi ? '<button type="button" data-miniekcikar="' + escapeHtml(x.b) + '" class="geriBtn" style="margin:0; padding:2px 8px; font-size:11.5px;">Çıkar</button>' : '') + '</div>' +
         (x.neden && x.neden.length ? '<div class="alt"><span style="color:var(--amber); font-weight:700;">' + x.neden.map(escapeHtml).join(' · ') + '</span></div>' : '') + '</div>';
     }).join('');
-    var odak = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-minim');
+    var odak = document.activeElement && document.activeElement.getAttribute && (document.activeElement.getAttribute('data-minim') || document.activeElement.id);
     miniBodyEl.innerHTML = html;
-    if(odak){ var e = miniBodyEl.querySelector('[data-minim="' + odak + '"]'); if(e) e.focus(); }
+    if(odak === 'miniAra'){ var ae = document.getElementById('miniAra'); if(ae){ ae.focus(); try { ae.setSelectionRange(ae.value.length, ae.value.length); } catch(x){} } }
+    else if(odak){ var e = miniBodyEl.querySelector('[data-minim="' + odak + '"]'); if(e) e.focus(); }
   }
   function miniSonucHtml(){
     if(mini.yuk && !mini.sonuc) return '<div class="hint">⏳ Yükleniyor…</div>';
     if(mini.hata && !mini.sonuc) return '<div class="hint" style="color:var(--red);">❌ ' + escapeHtml(mini.hata) + '</div>';
     var l = mini.sonuc || [];
-    if(!l.length) return '<div class="hint">Son 14 günde mini sayım yapılmamış.</div>';
+    if(!l.length) return '<div class="hint">Son 30 günde mini sayım yapılmamış.</div>';
+    // [0 tarih, 1 saat, 2 kim, 3 barkod, 4 ad, 5 sistem, 6 sayılan, 7 fark, 8 fark TL, 9 id, 10 onay, 11 ERP, 12 stok kodu]
     var farkli = l.filter(function(r){ return r[7] !== null && r[7] !== 0; }), top = farkli.reduce(function(t, r){ return t + (Number(r[8]) || 0); }, 0);
-    return '<div class="chOzet"><div>SAYILAN<b>' + l.length + '</b></div><div>FARKLI<b>' + farkli.length + '</b></div><div>FARK TUTARI<b>' + escapeHtml(fmtMoney(top)) + '</b></div></div>' +
-      l.map(function(r){
-        var f = r[7], renk = f === null ? 'var(--muted)' : f < 0 ? 'var(--red)' : f > 0 ? 'var(--amber)' : 'var(--green)';
-        return '<div class="chSatir"><div class="ust"><span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(r[4] || r[3]) + '</span>' +
-          '<span style="color:' + renk + '; white-space:nowrap; font-family:var(--mono);">' + (f === null ? '?' : (f > 0 ? '+' : '') + escapeHtml(fmtQty(f))) + '</span></div>' +
-          '<div class="alt"><span>' + escapeHtml(r[0]) + ' ' + escapeHtml(r[1]) + ' · ' + escapeHtml(r[2]) + ' · sistem ' + (r[5] === null ? '?' : escapeHtml(fmtQty(r[5]))) + ' / sayılan ' + escapeHtml(fmtQty(r[6])) + '</span>' +
-          (r[8] ? '<span style="white-space:nowrap; font-family:var(--mono);">' + escapeHtml(fmtMoney(r[8])) + '</span>' : '') + '</div></div>';
-      }).join('') + '<div class="hint" style="margin-top:8px;">Fark = sayılan − sistem stoğu (sayım anındaki ERP stoğu). Tutar satış fiyatıyla. ERP\'ye yazılmaz; düzeltme gerekiyorsa ERP\'de yapılır.</div>';
+    var bekleyen = l.filter(function(r){ return r[10] && !r[11]; }).length, yazilan = l.filter(function(r){ return r[11]; }).length;
+    var gor = l.filter(function(r){ return mini.sFiltre === 'hepsi' ? true : mini.sFiltre === 'onayli' ? (r[10] || r[11]) : (r[7] === null || r[7] !== 0) && !r[11]; });
+    var secN = Object.keys(mini.sSec).length;
+    var h = '<div class="chOzet"><div>SAYILAN<b>' + l.length + '</b></div><div>FARKLI<b>' + farkli.length + '</b></div><div>FARK TUTARI<b>' + escapeHtml(fmtMoney(top)) + '</b></div></div>' +
+      '<div class="hint" style="margin:8px 0;">Yanlış sayılan / sayımda unutulan ürünü bul, <b>rafta ve depoda toplam</b> say (Bugünkü liste → barkodu okut), sonra burada işaretleyip <b>ERP\'ye düzelt</b> de. Düzeltme ERP bilgisayarında <b>SAYIM-AKTAR → 7</b> ile yazılır; her ürün <b>sayıldığı saatteki</b> stokla karşılaştırılır, sonraki satışlar doğru düşer.' +
+        (bekleyen ? '<br><b style="color:var(--amber);">⏳ ' + bekleyen + ' düzeltme ERP\'ye yazılmayı bekliyor.</b>' : '') + (yazilan ? ' ✅ ' + yazilan + ' düzeltme ERP\'de.' : '') + '</div>' +
+      '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">' +
+        [['farkli', 'Farklı çıkanlar'], ['onayli', 'Düzeltmeye gidenler'], ['hepsi', 'Hepsi']].map(function(f){ return '<button type="button" data-minisfiltre="' + f[0] + '" class="geriBtn" style="margin:0; padding:6px 10px; font-size:12.5px;' + (mini.sFiltre === f[0] ? ' background:var(--accent); color:#fff; border-color:var(--accent);' : '') + '">' + f[1] + '</button>'; }).join('') +
+        '<button type="button" id="miniSecHepsi" class="geriBtn" style="margin:0 0 0 auto; padding:6px 10px; font-size:12.5px;">☑ Görünenleri seç</button></div>' +
+      (secN ? '<div style="display:flex; gap:8px; margin-bottom:10px;"><button type="button" id="miniOnayla" class="btn-main" style="margin:0; flex:1;">🛠 Seçilen ' + secN + ' ürünü ERP\'ye düzelt</button><button type="button" id="miniOnayIptal" class="geriBtn" style="margin:0; padding:0 12px;">Onayı geri al</button></div>' : '');
+    h += gor.map(function(r){
+      var f = r[7], renk = f === null ? 'var(--muted)' : f < 0 ? 'var(--red)' : f > 0 ? 'var(--amber)' : 'var(--green)';
+      var durum = r[11] ? '<span style="color:var(--green); font-weight:800;">✅ ERP\'de düzeltildi · ' + escapeHtml(r[11]) + '</span>' : r[10] ? '<span style="color:var(--amber); font-weight:800;">⏳ ERP\'ye yazılacak · onay: ' + escapeHtml(r[10]) + '</span>' : '';
+      var sec = !r[11] && r[9] ? '<input type="checkbox" data-minisec="' + escapeHtml(r[9]) + '"' + (mini.sSec[r[9]] ? ' checked' : '') + ' style="width:22px; height:22px; flex:none; margin-right:8px;">' : '';
+      return '<div class="chSatir"><div class="ust" style="align-items:center;"><span style="min-width:0; display:flex; align-items:center;">' + sec + '<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(r[4] || r[3]) + '</span></span>' +
+        '<span style="color:' + renk + '; white-space:nowrap; font-family:var(--mono);">' + (f === null ? '?' : (f > 0 ? '+' : '') + escapeHtml(fmtQty(f))) + '</span></div>' +
+        '<div class="alt"><span>' + escapeHtml(r[0]) + ' ' + escapeHtml(r[1]) + ' · ' + escapeHtml(r[2]) + ' · sistem ' + (r[5] === null ? '?' : escapeHtml(fmtQty(r[5]))) + ' / sayılan ' + escapeHtml(fmtQty(r[6])) + '</span>' +
+        (r[8] ? '<span style="white-space:nowrap; font-family:var(--mono);">' + escapeHtml(fmtMoney(r[8])) + '</span>' : '') + '</div>' + (durum ? '<div class="alt">' + durum + '</div>' : '') + '</div>';
+    }).join('');
+    return h + '<div class="hint" style="margin-top:8px;">Fark = sayılan − sistem stoğu (sayım anındaki uygulama stoğu, yaklaşık). Tutar satış fiyatıyla. Kesin fark ERP bilgisayarında, sayıldığı saatteki ERP stoğuyla hesaplanır.</div>';
   }
   function miniBul(bk){
     bk = String(bk || '').trim(); if(!bk) return;
     var e = document.getElementById('mini_' + bk);
-    if(!e){ var c = catalogMap.get(bk); warnToast((c ? c.name + ' — ' : '') + 'bugünkü listede yok'); return; }
+    if(!e){
+      var c = catalogMap.get(bk);
+      if(!c){ warnToast(bk + ' — katalogda yok'); return; }
+      // Listede yok: sayılabilsin diye bu telefonda listeye eklenir (serbest sayım / düzeltme sayımı)
+      mini.ek = (mini.ek || []).filter(function(x){ return x.b !== bk; }); mini.ek.push({ b: bk, a: c.name, br: c.birim || '' });
+      mini.filtre = 'hepsi'; mini.ara = ''; miniTaslakYaz(); miniCiz(); successToast(c.name + ' listeye eklendi — adedini yaz');
+      e = document.getElementById('mini_' + bk); if(!e) return;
+    }
     e.scrollIntoView({ block: 'center' }); var i = e.querySelector('[data-minim]'); if(i) setTimeout(function(){ i.focus(); }, 200); else successToast('Bu ürün bugün zaten sayıldı');
   }
   miniEl.addEventListener('click', function(e){
-    var t = e.target.closest && e.target.closest('[data-minikapat],[data-minisekme],#miniKamera,#miniYenile');
+    var t = e.target.closest && e.target.closest('[data-minikapat],[data-minisekme],#miniKamera,#miniYenile,[data-minifiltre],[data-minisfiltre],[data-miniekcikar],#miniSecHepsi,#miniOnayla,#miniOnayIptal,[data-minisec]');
     if(!t) return;
+    if(t.hasAttribute('data-minifiltre')){ mini.filtre = t.getAttribute('data-minifiltre'); miniCiz(); return; }
+    if(t.hasAttribute('data-minisfiltre')){ mini.sFiltre = t.getAttribute('data-minisfiltre'); mini.sSec = {}; miniCiz(); return; }
+    if(t.hasAttribute('data-miniekcikar')){ var cb = t.getAttribute('data-miniekcikar'); mini.ek = (mini.ek || []).filter(function(x){ return x.b !== cb; }); delete mini.d[cb]; miniTaslakYaz(); miniCiz(); return; }
+    if(t.hasAttribute('data-minisec')){ var sid = t.getAttribute('data-minisec'); if(t.checked) mini.sSec[sid] = true; else delete mini.sSec[sid]; miniCiz(); return; }
+    if(t.id === 'miniSecHepsi'){ (mini.sonuc || []).forEach(function(r){ var g = mini.sFiltre === 'hepsi' ? true : mini.sFiltre === 'onayli' ? (r[10] || r[11]) : (r[7] === null || r[7] !== 0) && !r[11]; if(g && !r[11] && r[9]) mini.sSec[r[9]] = true; }); miniCiz(); return; }
+    if(t.id === 'miniOnayla' || t.id === 'miniOnayIptal'){
+      var idler = Object.keys(mini.sSec); if(!idler.length) return;
+      var iptal = t.id === 'miniOnayIptal';
+      if(!iptal && !confirm(idler.length + ' ürünün sayılan adedi ERP\'ye düzeltme olarak yazılacak (ERP bilgisayarında SAYIM-AKTAR → 7). Onaylıyor musun?')) return;
+      t.disabled = true;
+      miniIstek({ ne: 'onay', idler: idler.join(','), iptal: iptal ? '1' : '' }, function(err, d){
+        if(err){ t.disabled = false; warnToast('Kaydedilemedi: ' + err); return; }
+        mini.sSec = {}; successToast(iptal ? 'Onay geri alındı (' + d.sayi + ')' : d.sayi + ' ürün ERP düzeltmesine gönderildi'); miniSonucGetir();
+      });
+      return;
+    }
     if(t.hasAttribute('data-minikapat')){ miniEl.classList.add('hidden'); return; }
     if(t.hasAttribute('data-minisekme')){ mini.sekme = t.getAttribute('data-minisekme'); if(mini.sekme === 'sonuc') miniSonucGetir(); else if(mini.sekme === 'kontrol') bkAc(); else miniCiz(); return; }
     if(t.id === 'miniKamera'){ startQuickScan(function(v){ miniBul(v); }); return; }
     if(t.id === 'miniYenile'){ mini.liste = null; miniGetir(true); }
   });
-  miniEl.addEventListener('keydown', function(e){ if(e.target.id === 'miniAra' && e.key === 'Enter'){ e.preventDefault(); miniBul(e.target.value); e.target.value = ''; } });
+  miniEl.addEventListener('keydown', function(e){ if(e.target.id === 'miniAra' && e.key === 'Enter'){ e.preventDefault(); var v = e.target.value.trim(); if(/^\d{3,}$/.test(v)){ mini.ara = ''; e.target.value = ''; miniBul(v); } } });
+  miniEl.addEventListener('change', function(e){
+    if(e.target.id !== 'miniAdet') return;
+    var n = parseInt(e.target.value, 10); e.target.disabled = true;
+    miniIstek({ ne: 'ayar', adet: String(n) }, function(err, d){
+      if(err){ warnToast('Değiştirilemedi: ' + err); miniCiz(); return; }
+      mini.adet = d.adet; successToast('Günlük liste ' + d.adet + ' ürün — yeniden hazırlanıyor'); mini.liste = null; miniGetir(true);
+    });
+  });
   miniEl.addEventListener('input', function(e){
+    if(e.target.id === 'miniAra'){ var av = e.target.value; if(!/^\d+$/.test(av.trim())){ mini.ara = av; miniCiz(); } return; }
     var b = e.target.getAttribute && e.target.getAttribute('data-minim'); if(!b) return;
     var v = String(e.target.value).replace(',', '.').trim();
     if(v === ''){ delete mini.d[b]; } else if(!isNaN(Number(v)) && Number(v) >= 0){ mini.d[b] = { m: Number(v), id: (mini.d[b] && mini.d[b].id) || makeId() }; }
@@ -5473,7 +5535,7 @@
       if(err){ btn.disabled = false; miniCiz(); warnToast('Gönderilemedi: ' + err + ' — adetler telefonda saklı, tekrar dene'); return; }
       var tamam = {}; (d.tamam || []).forEach(function(id){ tamam[id] = true; });
       var kim = (state.currentUser && state.currentUser.name) || '';
-      Object.keys(mini.d).forEach(function(b){ if(tamam[mini.d[b].id]){ (mini.liste || []).forEach(function(x){ if(x.b === b) x.sayildi = { kim: kim, m: mini.d[b].m }; }); delete mini.d[b]; } });
+      Object.keys(mini.d).forEach(function(b){ if(tamam[mini.d[b].id]){ (mini.liste || []).concat(mini.ek || []).forEach(function(x){ if(x.b === b) x.sayildi = { kim: kim, m: mini.d[b].m }; }); delete mini.d[b]; } });
       miniTaslakYaz(); miniCiz(); successToast('Mini sayım kaydedildi');
     });
   });

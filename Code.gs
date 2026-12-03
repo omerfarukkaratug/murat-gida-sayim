@@ -91,6 +91,11 @@ function doGet(e) {
     if (!erpAnahtarDogru(P.anahtar)) return outJson({ status: 'error', kimlik: true, message: 'Anahtar geçersiz' }, P.callback);
     return malAktarEngel(P.callback);
   }
+  // ---- Sayım programı (sayim-aktar.ps1 7): onaylı mini sayım düzeltmeleri (ERP anahtarıyla) ----
+  if (P.action === 'mini_duzeltme') {
+    if (!erpAnahtarDogru(P.anahtar)) return outJson({ status: 'error', kimlik: true, message: 'Anahtar geçersiz' }, P.callback);
+    return miniDuzeltmeErp(P, P.callback);
+  }
   // ---- Baskı programı (yazıcının bağlı olduğu bilgisayar) : ERP anahtarıyla ----
   if (P.action === 'baski_ajan_al' || P.action === 'baski_ajan_bitti' || P.action === 'baski_ajan_veri') {
     if (!erpAnahtarDogru(P.anahtar)) return outJson({ status: 'error', kimlik: true, message: 'Anahtar geçersiz' }, P.callback);
@@ -4018,11 +4023,40 @@ function erpDurum(p, callback) {
 // Risk: eksi stok, mini sayımda önceden fark, geçen büyük sayımda fark, çok satan (ciro), pahalı, satışı durmuş,
 //       uzun süredir sayılmamış. Son 14 günde mini sayımda sayılan (farksız) ürün tekrar gelmez.
 // ============================================================
-var MINI_BASLIK = ['Tarih', 'Saat', 'Personel', 'Barkod', 'Ürün', 'Stok Kodu', 'Birim', 'Sistem Stok', 'Sayılan', 'Fark', 'Liste Günü', 'Kayıt ID'];
+// Onay: yönetici "ERP'ye düzelt" dediğinde (kim · zaman). ERP: sayim-aktar.ps1 7) ile yazıldığında (SAYIM no · zaman).
+var MINI_BASLIK = ['Tarih', 'Saat', 'Personel', 'Barkod', 'Ürün', 'Stok Kodu', 'Birim', 'Sistem Stok', 'Sayılan', 'Fark', 'Liste Günü', 'Kayıt ID', 'Onay', 'ERP'];
 function miniSheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('MiniSayim');
   if (!sh) { sh = ss.insertSheet('MiniSayim'); sh.getRange(1, 1, 1, MINI_BASLIK.length).setValues([MINI_BASLIK]); }
+  else if (String(sh.getRange(1, 13).getValue()) !== 'Onay') sh.getRange(1, 1, 1, MINI_BASLIK.length).setValues([MINI_BASLIK]);   // eski sekmeye yeni sütunlar
   return sh;
+}
+// Kayıt ID → satır numarası (son 60 gün)
+function miniSatirBul(sh, idler) {
+  var n = sh.getLastRow(), m = {}; if (n < 2) return m;
+  var bas = Math.max(2, n - 20000);
+  sh.getRange(bas, 12, n - bas + 1, 1).getValues().forEach(function (r, i) { var id = String(r[0]); if (idler[id]) m[id] = bas + i; });
+  return m;
+}
+// ERP programı: onaylı ve henüz yazılmamış düzeltmeler / yazıldı işareti
+function miniDuzeltmeErp(p, callback) {
+  var lock = LockService.getScriptLock(); try { lock.waitLock(20000); } catch (e) { return outJson({ status: 'error', message: 'Meşgul, tekrar deneyin' }, callback); }
+  try {
+    var sh = miniSheet(), n = sh.getLastRow();
+    if (String(p.ne || 'liste') === 'yazildi') {
+      var ids = {}; String(p.idler || '').split(',').forEach(function (x) { x = x.trim(); if (x) ids[x] = true; });
+      var yer = miniSatirBul(sh, ids), not = String(p.belge || '').substring(0, 40) + ' · ' + simdiMetin();
+      Object.keys(yer).forEach(function (id) { sh.getRange(yer[id], 14).setValue(not); });
+      gunlukYaz('mini_sayim', 'ERP', 'Mini sayım düzeltmesi ERP\'ye yazıldı: ' + Object.keys(yer).length + ' kayıt (' + not + ')', false);
+      return outJson({ status: 'ok', isaretlenen: Object.keys(yer).length }, callback);
+    }
+    var out = [];
+    if (n >= 2) sh.getRange(2, 1, n - 1, MINI_BASLIK.length).getValues().forEach(function (r) {
+      if (!String(r[12] || '') || String(r[13] || '')) return;
+      out.push({ id: String(r[11]), tarih: formatDateValue(r[0]), saat: String(formatTimeValue(r[1]) || r[1]).substring(0, 8), kim: String(r[2]), barkod: String(r[3]), ad: String(r[4]), kod: String(r[5]), sayilan: Number(r[8]), onay: String(r[12]) });
+    });
+    return outJson({ status: 'ok', satirlar: out }, callback);
+  } finally { try { lock.releaseLock(); } catch (e) {} }
 }
 function miniGun() { return Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd'); }
 function miniKayitlar(gunSayisi) {
@@ -4087,13 +4121,13 @@ function miniSayim(p, callback) {
   if (ne === 'liste') {
     var kayit = null; try { kayit = JSON.parse(props.getProperty('MINI_SAYIM_LISTE') || 'null'); } catch (e) { kayit = null; }
     if (!kayit || kayit.gun !== gun || p.yenile === '1' && rapor) {
-      var adet = Math.max(5, Math.min(60, parseInt(props.getProperty('MINI_SAYIM_ADET') || '20', 10) || 20));
+      var adet = Math.max(5, Math.min(300, parseInt(props.getProperty('MINI_SAYIM_ADET') || '20', 10) || 20));
       kayit = { gun: gun, liste: miniListeHesapla(adet) };
       props.setProperty('MINI_SAYIM_LISTE', JSON.stringify(kayit));
     }
     var sayilan = {};
     miniKayitlar(1).forEach(function (r) { if (String(r[10]) === gun) sayilan[String(r[3])] = { kim: String(r[2]), m: Number(r[8]) }; });
-    return outJson({ status: 'ok', gun: gun, rapor: rapor, liste: kayit.liste.map(function (x) {
+    return outJson({ status: 'ok', gun: gun, rapor: rapor, adet: parseInt(props.getProperty('MINI_SAYIM_ADET') || '20', 10) || 20, liste: kayit.liste.map(function (x) {
       return { b: x[0], a: x[1], k: x[2], br: x[3], neden: rapor ? x[4] : [], sayildi: sayilan[x[0]] ? sayilan[x[0]] : null };
     }) }, callback);
   }
@@ -4109,7 +4143,7 @@ function miniSayim(p, callback) {
       tamam.push(id); if (var_[id]) return; var_[id] = true;
       var u = kat[bk] || { ad: '', kod: '', birim: '', stok: NaN };
       var sist = isNaN(u.stok) ? '' : u.stok;
-      yeni.push([tarih, saat, String(p.user || ''), bk, u.ad, u.kod, u.birim, sist, m, sist === '' ? '' : Math.round((m - sist) * 1000) / 1000, gun, id]);
+      yeni.push([tarih, saat, String(p.user || ''), bk, u.ad, u.kod, u.birim, sist, m, sist === '' ? '' : Math.round((m - sist) * 1000) / 1000, gun, id, '', '']);
     });
     if (yeni.length) {
       var ilk = sh.getLastRow() + 1;
@@ -4119,14 +4153,36 @@ function miniSayim(p, callback) {
     }
     return outJson({ status: 'ok', tamam: tamam }, callback);
   }
+  if (ne === 'ayar') {   // günlük liste uzunluğu (yönetici / rapor yetkisi); liste hemen yeniden hesaplanır
+    if (!rapor) return outJson({ status: 'error', message: 'Bu işlem için yetkin yok' }, callback);
+    var yeniAdet = Math.max(5, Math.min(300, parseInt(p.adet, 10) || 20));
+    props.setProperty('MINI_SAYIM_ADET', String(yeniAdet)); props.deleteProperty('MINI_SAYIM_LISTE');
+    gunlukYaz('mini_sayim', String(p.user || ''), 'Mini sayım liste uzunluğu: ' + yeniAdet, false);
+    return outJson({ status: 'ok', adet: yeniAdet }, callback);
+  }
+  if (ne === 'onay') {   // farkı ERP'ye düzeltme olarak yazılsın (ERP bilgisayarında sayim-aktar.ps1 7) ya da onay geri alınsın
+    if (!rapor) return outJson({ status: 'error', message: 'Bu işlem için yetkin yok' }, callback);
+    var oIds = {}; String(p.idler || '').split(',').forEach(function (x) { x = x.trim(); if (x) oIds[x] = true; });
+    var lk = LockService.getScriptLock(); try { lk.waitLock(20000); } catch (e) { return outJson({ status: 'error', message: 'Meşgul, tekrar dene' }, callback); }
+    try {
+      var shO = miniSheet(), yerO = miniSatirBul(shO, oIds), say = 0, iptal = String(p.iptal || '') === '1';
+      Object.keys(yerO).forEach(function (id) {
+        if (String(shO.getRange(yerO[id], 14).getValue() || '')) return;   // ERP'ye yazılmış: değişmez
+        shO.getRange(yerO[id], 13).setValue(iptal ? '' : String(p.user || '') + ' · ' + simdiMetin()); say++;
+      });
+      gunlukYaz('mini_sayim', String(p.user || ''), 'Mini sayım ' + (iptal ? 'onayı geri alındı' : 'ERP düzeltmesine onaylandı') + ': ' + say + ' kayıt', false);
+      return outJson({ status: 'ok', sayi: say }, callback);
+    } finally { try { lk.releaseLock(); } catch (e) {} }
+  }
   if (ne === 'sonuc') {
     if (!rapor) return outJson({ status: 'error', message: 'Bu işlem için yetkin yok' }, callback);
     var kat2 = miniKatalog(), fiyatlar = {};
     Object.keys(kat2).forEach(function (bk) { fiyatlar[bk] = kat2[bk].fiyat; });
-    var sat = miniKayitlar(14).map(function (r) {
+    // [0 tarih, 1 saat, 2 kim, 3 barkod, 4 ad, 5 sistem, 6 sayılan, 7 fark, 8 fark TL, 9 kayıt id, 10 onay, 11 ERP, 12 stok kodu]
+    var sat = miniKayitlar(Math.max(14, Math.min(60, parseInt(p.gun, 10) || 30))).map(function (r) {
       var fark = r[9] === '' ? null : Number(r[9]);
       return [String(r[0]), String(r[1]).substring(0, 5), String(r[2]), String(r[3]), String(r[4]), r[7] === '' ? null : Number(r[7]), Number(r[8]), fark,
-        fark === null ? null : Math.round(fark * (fiyatlar[String(r[3])] || 0) * 100) / 100];
+        fark === null ? null : Math.round(fark * (fiyatlar[String(r[3])] || 0) * 100) / 100, String(r[11] || ''), String(r[12] || ''), String(r[13] || ''), String(r[5] || '')];
     }).reverse();
     return outJson({ status: 'ok', satirlar: sat }, callback);
   }
