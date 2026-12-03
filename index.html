@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 316</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 317</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -1112,6 +1112,25 @@
     <div id="miniBody" style="flex:1; overflow-y:auto; padding:12px 14px 90px;"></div>
     <div id="miniAlt" style="position:absolute; left:0; right:0; bottom:0; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--line);">
       <button type="button" class="btn-main" id="miniKaydet" style="margin:0;">💾 Kaydet</button>
+    </div>
+  </div>
+  <!-- 🎯 Mini sayım adet kartı: normal sayımdaki kartın aynısı (hesap makinesi tuşları, koli çevirme) -->
+  <div id="miniQty" class="sheetOverlay hidden" style="z-index:56;">
+    <div class="sheetCard">
+      <div class="sheetGrip"></div>
+      <div id="miniQtyAd" class="sheetTitle">—</div>
+      <div id="miniQtyBarkod" class="barcodeDisplay"></div>
+      <div id="miniQtyMeta" class="sheetMeta"></div>
+      <div id="miniQtyKoli" class="koliUyari hidden"></div>
+      <div id="miniQtyDisplay" class="calcDisplay calcEmpty">Adet gir</div>
+      <div id="miniQtyPreview" class="calcPreview"></div>
+      <div id="miniQtyPad" class="calcPad"></div>
+      <label style="display:flex; align-items:center; justify-content:center; gap:8px; font-size:12.5px; color:var(--muted); margin:2px 0 8px;"><input type="checkbox" id="miniOto" style="width:18px; height:18px;"> Ekleyince kamera tekrar açılsın</label>
+      <div class="sheetBtns">
+        <button type="button" id="miniQtyIptal" class="btnGhost">İptal</button>
+        <button type="button" id="miniQtySifir" class="btnGhost" style="flex:0 0 auto; padding:0 14px;">Yok (0)</button>
+        <button type="button" id="miniQtyOnay" class="btnMain">Ekle</button>
+      </div>
     </div>
   </div>
   <div id="ozetScreen" class="hidden" style="position:fixed; inset:0; background:var(--bg); z-index:50; display:flex; flex-direction:column;">
@@ -4274,7 +4293,7 @@
     });
     return zxingLoadPromise;
   }
-  // QR OKUNMAZ (build 316): bu ekranlarda QR'ın işi yok; okunursa ürün yerine anlamsız yazı geliyordu ve motoru yavaşlatıyordu.
+  // QR OKUNMAZ (build 317): bu ekranlarda QR'ın işi yok; okunursa ürün yerine anlamsız yazı geliyordu ve motoru yavaşlatıyordu.
   // QR yalnızca Etiket > QR Etiket Doğrulama'da (etiket.html) okunur. codabar: gıdada yok, yanlış okuma kaynağı.
   var BARCODE_FORMATS = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'];
   // iPhone kamerayı varsayılan olarak DÜŞÜK çözünürlükte (640×480) açar; barkod
@@ -4472,7 +4491,7 @@
       for(i = 0; i < n; i++){ g = (gri[i] - lo) * k; g = g < 0 ? 0 : g > 255 ? 255 : g; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = g; }
       t.x.putImageData(img, 0, 0);
     }
-    // KURTARMA MOTORU (build 316, ean-kurtar.js): ZBar/ML Kit'in okuyamadığı EAN-13/UPC barkodlar —
+    // KURTARMA MOTORU (build 317, ean-kurtar.js): ZBar/ML Kit'in okuyamadığı EAN-13/UPC barkodlar —
     // kalın/taşmış çubuk, yaldızlı-buruşuk folyo, barkodun hemen yanında yazı/desen (sessiz bölge yok).
     // Kenardan kenara ölçer; çubuk şişmesinden etkilenmez. Güvence: koruma çizgileri + parite + sağlama hanesi
     // + aynı karede ≥2 tarama çizgisi + ARDIŞIK 2 KAREDE aynı sonuç. Tutmazsa hiçbir şey dönmez.
@@ -5416,8 +5435,9 @@
     var l = (mini.liste || []).concat((mini.ek || []).filter(function(e){ return !(mini.liste || []).some(function(x){ return x.b === e.b; }); }).map(function(e){ return { b: e.b, a: e.a, br: e.br, ek: true, sayildi: e.sayildi || null }; }));
     var sayildi = l.filter(function(x){ return x.sayildi; }).length;
     var html = '<div class="hint" style="margin:0 0 10px;">Bugün <b>' + l.length + '</b> ürün · <b>' + sayildi + '</b> sayıldı. Ürünü bul, rafta ve depoda <b>toplam</b> kaç tane varsa yaz. Sistem stoğu gösterilmez. Listede olmayan bir ürünü de okutup sayabilirsin.</div>' +
-      '<div style="display:flex; gap:8px; margin-bottom:8px;"><input type="text" id="miniAra" placeholder="Barkod okut / yaz ya da ürün adı ara" autocomplete="off" value="' + escapeHtml(mini.ara) + '" style="flex:1; min-width:0;">' +
-      '<button type="button" id="miniKamera" class="geriBtn" style="margin:0; padding:0 14px;">📷</button>' + (mini.rapor ? '<button type="button" id="miniYenile" class="geriBtn" style="margin:0; padding:0 12px;" title="Listeyi yeniden hesapla">↻</button>' : '') + '</div>' +
+      '<button type="button" id="miniKamera" class="btn-main" style="margin:0 0 8px; display:flex; align-items:center; justify-content:center; gap:8px;">📷 Barkod Okut</button>' +
+      '<div style="display:flex; gap:8px; margin-bottom:8px;"><input type="text" id="miniAra" placeholder="Barkod yaz (Enter) ya da ürün adı ara" autocomplete="off" value="' + escapeHtml(mini.ara) + '" style="flex:1; min-width:0;">' +
+      (mini.rapor ? '<button type="button" id="miniYenile" class="geriBtn" style="margin:0; padding:0 12px;" title="Listeyi yeniden hesapla">↻</button>' : '') + '</div>' +
       '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">' +
         [['hepsi', 'Hepsi (' + l.length + ')'], ['kalan', 'Sayılmayan (' + (l.length - sayildi) + ')'], ['sayilan', 'Sayılan (' + sayildi + ')']].map(function(f){
           return '<button type="button" data-minifiltre="' + f[0] + '" class="geriBtn" style="margin:0; padding:6px 10px; font-size:12.5px;' + (mini.filtre === f[0] ? ' background:var(--accent); color:#fff; border-color:var(--accent);' : '') + '">' + f[1] + '</button>'; }).join('') +
@@ -5435,8 +5455,8 @@
     html += gor.map(function(x){
       var v = mini.d[x.b] ? mini.d[x.b].m : '';
       return '<div class="chSatir" id="mini_' + escapeHtml(x.b) + '" style="' + (x.sayildi ? 'opacity:.6;' : '') + '"><div class="ust" style="align-items:center;"><span style="min-width:0;">' + escapeHtml(x.a || x.b) + (x.ek ? ' <span style="color:var(--accent); font-size:11.5px; font-weight:800;">➕ listede yoktu</span>' : '') + '</span>' +
-        (x.sayildi ? '<span style="color:var(--green); white-space:nowrap; font-size:12.5px;">✓ ' + escapeHtml(x.sayildi.kim) + '</span>' :
-          '<input type="text" inputmode="decimal" data-minim="' + escapeHtml(x.b) + '" value="' + escapeHtml(String(v).replace('.', ',')) + '" placeholder="Adet" style="width:84px; flex:none; text-align:center; font-family:var(--mono); font-weight:800; padding:8px 6px;">') + '</div>' +
+        (x.sayildi && v === '' ? '<span style="color:var(--green); white-space:nowrap; font-size:12.5px;">✓ ' + escapeHtml(x.sayildi.kim) + '</span>' :
+          '<button type="button" data-minisay="' + escapeHtml(x.b) + '" style="min-width:84px; flex:none; text-align:center; font-family:var(--mono); font-weight:800; padding:8px 10px; border-radius:10px; border:1.5px solid ' + (v !== '' ? 'var(--green)' : 'var(--line)') + '; background:' + (v !== '' ? 'var(--green)' : 'var(--panel2)') + '; color:' + (v !== '' ? '#fff' : 'var(--text)') + ';">' + (v !== '' ? escapeHtml(fmtQty(v)) : 'Say') + '</button>') + '</div>' +
         '<div class="alt"><span>' + escapeHtml(x.b) + (x.br ? ' · ' + escapeHtml(x.br) : '') + '</span>' + (x.ek && !x.sayildi ? '<button type="button" data-miniekcikar="' + escapeHtml(x.b) + '" class="geriBtn" style="margin:0; padding:2px 8px; font-size:11.5px;">Çıkar</button>' : '') + '</div>' +
         (x.neden && x.neden.length ? '<div class="alt"><span style="color:var(--amber); font-weight:700;">' + x.neden.map(escapeHtml).join(' · ') + '</span></div>' : '') + '</div>';
     }).join('');
@@ -5473,22 +5493,94 @@
     }).join('');
     return h + '<div class="hint" style="margin-top:8px;">Fark = sayılan − sistem stoğu (sayım anındaki uygulama stoğu, yaklaşık). Tutar satış fiyatıyla. Kesin fark ERP bilgisayarında, sayıldığı saatteki ERP stoğuyla hesaplanır.</div>';
   }
-  function miniBul(bk){
-    bk = String(bk || '').trim(); if(!bk) return;
-    var e = document.getElementById('mini_' + bk);
-    if(!e){
-      var c = catalogMap.get(bk);
-      if(!c){ warnToast(bk + ' — katalogda yok'); return; }
-      // Listede yok: sayılabilsin diye bu telefonda listeye eklenir (serbest sayım / düzeltme sayımı)
-      mini.ek = (mini.ek || []).filter(function(x){ return x.b !== bk; }); mini.ek.push({ b: bk, a: c.name, br: c.birim || '' });
-      mini.filtre = 'hepsi'; mini.ara = ''; miniTaslakYaz(); miniCiz(); successToast(c.name + ' listeye eklendi — adedini yaz');
-      e = document.getElementById('mini_' + bk); if(!e) return;
-    }
-    e.scrollIntoView({ block: 'center' }); var i = e.querySelector('[data-minim]'); if(i) setTimeout(function(){ i.focus(); }, 200); else successToast('Bu ürün bugün zaten sayıldı');
+  // ---- Okut / elle barkod → normal sayımdaki gibi adet kartı. Koli barkodu adede çevrilir; aynı ürünün başka
+  // barkodu okutulsa da (stok kodu aynı) listedeki satıra yazılır. Okutma EKLER (raf + depo ayrı ayrı okutulabilir);
+  // satırdaki adete dokunmak DÜZELTİR (toplamı yeniden yazar).
+  var miniQ = { b: null, ad: '', carpan: 0, mod: 'ekle' };
+  var miniQtyPad = createCalcPad(document.getElementById('miniQtyDisplay'), document.getElementById('miniQtyPreview'),
+    document.getElementById('miniQtyPad'), function(){ hayaletTikEngelle(document.getElementById('miniQtyPad')); miniQtyOnay(); });
+  var miniOtoEl = document.getElementById('miniOto');
+  try { miniOtoEl.checked = localStorage.getItem('mkMiniOto') !== '0'; } catch(x){ miniOtoEl.checked = true; }
+  miniOtoEl.addEventListener('change', function(){ try { localStorage.setItem('mkMiniOto', miniOtoEl.checked ? '1' : '0'); } catch(x){} });
+  function miniListeTum(){ return (mini.liste || []).concat((mini.ek || []).filter(function(e){ return !(mini.liste || []).some(function(x){ return x.b === e.b; }); }).map(function(e){ return { b: e.b, a: e.a, br: e.br, ek: true, sayildi: e.sayildi || null }; })); }
+  function miniAnahtar(bk){
+    var c = catalogMap.get(bk), sk = c && c.stockCode, l = miniListeTum(), i;
+    for(i = 0; i < l.length; i++){ if(l[i].b === bk) return l[i].b; }
+    if(sk){ for(i = 0; i < l.length; i++){ var lc = catalogMap.get(l[i].b); if((l[i].k && l[i].k === sk) || (lc && lc.stockCode === sk)) return l[i].b; } }
+    if(c && Number(c.carpan) > 1 && sk){ var ana = null; catalogMap.forEach(function(v, k){ if(!ana && v.stockCode === sk && !(Number(v.carpan) > 1)) ana = k; }); if(ana) return ana; }
+    return bk;
   }
+  function miniTara(v){
+    var bk = String(v || '').trim(); if(!bk) return;
+    var c = catalogMap.get(bk);
+    if(!c){ errorToast(bk + ' — katalogda yok'); beep(220, 160, 0.15); return; }
+    var anahtar = miniAnahtar(bk), carpan = Number(c.carpan) > 1 ? Number(c.carpan) : 0;
+    var var_ = miniListeTum().filter(function(x){ return x.b === anahtar; })[0];
+    if(!var_){ var ac = catalogMap.get(anahtar) || c; mini.ek = (mini.ek || []).concat([{ b: anahtar, a: ac.name, br: ac.birim || '' }]); miniTaslakYaz(); }
+    miniKartAc(anahtar, 'ekle', carpan ? { b: bk, carpan: carpan, ad: c.name } : null);
+  }
+  function miniKartAc(anahtar, mod, koli){
+    var x = miniListeTum().filter(function(y){ return y.b === anahtar; })[0] || { b: anahtar, a: (catalogMap.get(anahtar) || {}).name || anahtar };
+    var onceki = mini.d[anahtar] ? Number(mini.d[anahtar].m) : null;
+    miniQ = { b: anahtar, ad: x.a || anahtar, carpan: koli ? koli.carpan : 0, mod: mod };
+    document.getElementById('miniQtyAd').textContent = (koli ? koli.ad : x.a) || anahtar;
+    document.getElementById('miniQtyBarkod').innerHTML = formatBarcodeColored(koli ? koli.b : anahtar);
+    document.getElementById('miniQtyMeta').textContent = mod === 'duzelt'
+      ? 'Toplamı yeniden yaz (raf + depo, hepsi)' + (onceki !== null ? ' · şu an: ' + fmtQty(onceki) : '')
+      : (onceki !== null ? 'Bu üründe şimdiye kadar: ' + fmtQty(onceki) + ' — yazdığın ÜSTÜNE eklenir' : (x.sayildi ? 'Bugün ' + x.sayildi.kim + ' saydı (' + fmtQty(x.sayildi.m) + ') — yeniden sayıyorsun' : 'Rafta ve depoda toplam kaç tane var?'));
+    var ke = document.getElementById('miniQtyKoli');
+    if(koli){ ke.textContent = '📦 KOLİ BARKODU — 1 koli = ' + koli.carpan + ' adet. KOLİ SAYISINI gir, adede kendisi çevirir.'; ke.classList.remove('hidden'); } else ke.classList.add('hidden');
+    document.getElementById('miniQtyOnay').textContent = mod === 'duzelt' ? 'Kaydet' : 'Ekle';
+    miniQtyPad.reset(isBulkBarcode(anahtar), koli ? 'KOLİ sayısı gir' : '');
+    if(mod === 'duzelt' && onceki) miniQtyPad.set(onceki);
+    document.getElementById('miniQty').classList.remove('hidden');
+    if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+  function miniKartKapat(){ document.getElementById('miniQty').classList.add('hidden'); miniQ.b = null; }
+  function miniYaz(q){
+    var b = miniQ.b; if(!b) return;
+    var eski = mini.d[b] ? Number(mini.d[b].m) : 0;
+    var yeni = miniQ.mod === 'duzelt' ? q : Math.round((eski + q) * 1000) / 1000;
+    mini.d[b] = { m: yeni, id: (mini.d[b] && mini.d[b].id) || makeId() };
+    miniTaslakYaz();
+    successToast(miniQ.ad + ': ' + (miniQ.mod === 'duzelt' ? '' : '+' + fmtQty(q) + ' → ') + 'toplam ' + fmtQty(yeni));
+    beep(880, 70, 0.13); if(navigator.vibrate) navigator.vibrate(35);
+    var oto = miniQ.mod === 'ekle' && miniOtoEl.checked;
+    miniKartKapat(); mini.ara = ''; miniCiz();
+    var e = document.getElementById('mini_' + b); if(e) e.scrollIntoView({ block: 'center' });
+    if(oto) setTimeout(function(){ startQuickScan(miniTara); }, 250);
+  }
+  function miniQtyOnay(){
+    if(!miniQ.b) return;
+    if(miniQ.mod === 'duzelt' && miniQtyPad.isEmpty() && mini.d[miniQ.b]){
+      if(!confirm(miniQ.ad + ': yazdığın adet silinsin mi? (kaydedilmemiş sayım)')) return;
+      var sb = miniQ.b; delete mini.d[sb]; miniTaslakYaz(); miniKartKapat(); miniCiz(); return;
+    }
+    var q = padQty(miniQtyPad, miniQ.b);
+    if(q === -1){ warnToast('Adet küsuratlı olamaz — sonucu kontrol et'); return; }
+    if(!q || q <= 0){ warnToast('Geçerli bir adet gir — ürün hiç yoksa "Yok (0)"'); return; }
+    if(miniQ.carpan){ q = q * miniQ.carpan; }
+    var sinir = isBulkBarcode(miniQ.b) ? 50 : ABNORMAL_QTY;
+    if(q > sinir && !confirm(miniQ.ad + ' için ' + fmtQty(q) + ' girdin — bu çok yüksek görünüyor.\nBu doğru mu?')) return;
+    miniYaz(q);
+  }
+  bindFastTap(document.getElementById('miniQtyOnay'), miniQtyOnay);
+  document.getElementById('miniQtyIptal').addEventListener('click', function(){
+    var b = miniQ.b; miniKartKapat();
+    // Okutup hiç sayılmadan vazgeçilen "listede olmayan" ürün listeye boşuna eklenmiş olmasın
+    if(b && !mini.d[b]){ mini.ek = (mini.ek || []).filter(function(x){ return x.b !== b || x.sayildi; }); miniTaslakYaz(); }
+    miniCiz();
+  });
+  document.getElementById('miniQtySifir').addEventListener('click', function(){
+    if(!miniQ.b) return;
+    if(!confirm(miniQ.ad + ': rafta ve depoda HİÇ YOK (0) olarak kaydedilsin mi?')) return;
+    miniQ.mod = 'duzelt'; miniYaz(0);
+  });
+  function miniBul(bk){ miniTara(bk); }
   miniEl.addEventListener('click', function(e){
-    var t = e.target.closest && e.target.closest('[data-minikapat],[data-minisekme],#miniKamera,#miniYenile,[data-minifiltre],[data-minisfiltre],[data-miniekcikar],#miniSecHepsi,#miniOnayla,#miniOnayIptal,[data-minisec]');
+    var t = e.target.closest && e.target.closest('[data-minikapat],[data-minisekme],#miniKamera,#miniYenile,[data-minisay],[data-minifiltre],[data-minisfiltre],[data-miniekcikar],#miniSecHepsi,#miniOnayla,#miniOnayIptal,[data-minisec]');
     if(!t) return;
+    if(t.hasAttribute('data-minisay')){ var sb = t.getAttribute('data-minisay'); miniKartAc(sb, mini.d[sb] ? 'duzelt' : 'ekle', null); return; }
     if(t.hasAttribute('data-minifiltre')){ mini.filtre = t.getAttribute('data-minifiltre'); miniCiz(); return; }
     if(t.hasAttribute('data-minisfiltre')){ mini.sFiltre = t.getAttribute('data-minisfiltre'); mini.sSec = {}; miniCiz(); return; }
     if(t.hasAttribute('data-miniekcikar')){ var cb = t.getAttribute('data-miniekcikar'); mini.ek = (mini.ek || []).filter(function(x){ return x.b !== cb; }); delete mini.d[cb]; miniTaslakYaz(); miniCiz(); return; }
@@ -5507,10 +5599,10 @@
     }
     if(t.hasAttribute('data-minikapat')){ miniEl.classList.add('hidden'); return; }
     if(t.hasAttribute('data-minisekme')){ mini.sekme = t.getAttribute('data-minisekme'); if(mini.sekme === 'sonuc') miniSonucGetir(); else if(mini.sekme === 'kontrol') bkAc(); else miniCiz(); return; }
-    if(t.id === 'miniKamera'){ startQuickScan(function(v){ miniBul(v); }); return; }
+    if(t.id === 'miniKamera'){ startQuickScan(miniTara); return; }
     if(t.id === 'miniYenile'){ mini.liste = null; miniGetir(true); }
   });
-  miniEl.addEventListener('keydown', function(e){ if(e.target.id === 'miniAra' && e.key === 'Enter'){ e.preventDefault(); var v = e.target.value.trim(); if(/^\d{3,}$/.test(v)){ mini.ara = ''; e.target.value = ''; miniBul(v); } } });
+  miniEl.addEventListener('keydown', function(e){ if(e.target.id === 'miniAra' && e.key === 'Enter'){ e.preventDefault(); var v = e.target.value.trim(); if(/^\d{3,}$/.test(v)){ mini.ara = ''; e.target.value = ''; miniTara(v); } } });
   miniEl.addEventListener('change', function(e){
     if(e.target.id !== 'miniAdet') return;
     var n = parseInt(e.target.value, 10); e.target.disabled = true;
