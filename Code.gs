@@ -4119,7 +4119,9 @@ function miniListeHesapla(adet) {
     liste.push([bk, u.ad, u.kod, u.birim, neden, Math.round(puan)]);
   });
   liste.sort(function (x, y) { return y[5] - x[5]; });
-  return liste.slice(0, adet);
+  // Eksi stoktaki ürünlerin HEPSİ listeye girer (uzunluk sınırına sayılmaz); "normal" ürünlerden en riskli 'adet' tanesi.
+  var eksiler = liste.filter(function (x) { return x[4].indexOf('Eksi stok') !== -1; });
+  return eksiler.concat(liste.filter(function (x) { return x[4].indexOf('Eksi stok') === -1; }).slice(0, adet));
 }
 function miniListeOku() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('MiniListe');
@@ -4165,7 +4167,7 @@ function miniSayim(p, callback) {
       } else if (!kayit) return outJson({ status: 'error', message: 'Liste hazırlanıyor, biraz sonra tekrar dene' }, callback);
     }
     return outJson({ status: 'ok', gun: gun, rapor: rapor, adet: adet, liste: kayit.liste.map(function (x) {
-      return { b: x[0], a: x[1], k: x[2], br: x[3], neden: rapor ? x[4] : [], sayildi: sayilan[x[0]] ? sayilan[x[0]] : null };
+      return { b: x[0], a: x[1], k: x[2], br: x[3], neden: rapor ? x[4] : [], e: (x[4] || []).indexOf('Eksi stok') !== -1 ? 1 : 0, sayildi: sayilan[x[0]] ? sayilan[x[0]] : null };
     }) }, callback);
   }
   if (ne === 'kaydet') {
