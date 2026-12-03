@@ -385,6 +385,17 @@ function Irsaliye-Yaz($baglanti, $b) {
             ODEMEMNIN_YAPILDIGI_TARIH = $gun; GONDERIM_TARIHI = $gun; SEVK_NEDENI = 0; ASIL_SATICI_CARISI = 0; HAREKET_TARIHI = $simdi; SATIR_STOPAJ_TOPLAM = 0
             ALIS_BELGE_TARIHI = $gun; ALIS_BELGE_TARIHI_2 = $gun; ALIS_BELGE_TARIHI_3 = $gun; ALIS_BELGE_TARIHI_4 = $gun; ALIS_BELGE_TARIHI_5 = $gun; E_FATURA_TIPI = 0 }
         Sayac $tx $id "FIS" 0
+        # Irsaliye aciklamasi: malı kim teslim aldı / kim teslim etti (telefonda kaydeden personel) ERP'de görünsün.
+        # Giris (5 alis irsaliyesi, 8 satistan iade) -> "Teslim alan"; cikis (6 satis irsaliyesi, 7 alistan iade) -> "Teslim eden".
+        $fisAcikMax = Deger $tx "SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'FIS' AND COLUMN_NAME = 'ACIKLAMA'" $null
+        if ($fisAcikMax -ne $null -and $fisAcikMax -isnot [DBNull]) {
+            $kimEtiket = if ($tur -eq 5 -or $tur -eq 8) { "Teslim alan" } else { "Teslim eden" }
+            $fAcik = "$($kimEtiket): $(([string]$b.personel).Trim()) / MK Saha $(([string]$b.belge_no).Trim())"
+            if ([string]$b.sebep) { $fAcik += " / $($b.sebep)" }
+            if ([string]$b.aciklama) { $fAcik += " / $($b.aciklama)" }
+            $fAcik = Kisalt $fAcik $(if ([int]$fisAcikMax -gt 0) { [int]$fisAcikMax } else { 0 })
+            [void](Sql $tx "UPDATE dbo.FIS SET ACIKLAMA = @a WHERE ID = @id" @{ "@a" = $fAcik; "@id" = $id }).ExecuteNonQuery()
+        }
         $acikKolon = [int](Deger $tx "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('dbo.FIS_DETAY') AND name = 'ACIKLAMA'" $null) -gt 0
         $acikMaxD = if ($acikKolon) { Deger $tx "SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'FIS_DETAY' AND COLUMN_NAME = 'ACIKLAMA'" $null } else { $null }
         $detKolon = if ($acikKolon) { $FISD_KOLON + @("ACIKLAMA") } else { $FISD_KOLON }
@@ -488,7 +499,7 @@ function Belge-Yaz($baglanti, $b) {
         # Sutunun KARAKTER uzunlugu (nvarchar/varchar fark etmez); -1 = sinirsiz.
         $acikMax = Deger $tx "SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'SIPARIS' AND COLUMN_NAME = 'ACIKLAMA'" $null
         $sinir = if ($acikMax -and [int]$acikMax -gt 0) { [int]$acikMax } else { 100000 }
-        $mk = ("MK Saha: " + (@([string]$b.belge_turu, [string]$b.belge_no) | Where-Object { $_ }) -join " ") + " / $($b.personel)"
+        $mk = ("MK Saha: " + (@([string]$b.belge_turu, [string]$b.belge_no) | Where-Object { $_ }) -join " ") + " / " + $(if ($giris) { "Teslim alan: " } else { "Teslim eden: " }) + $b.personel
         if ([string]$b.sebep) { $mk += " / $($b.sebep)" }
         if ([string]$b.aciklama) { $mk += " / $($b.aciklama)" }
         if ($atlanan.Count -gt 0) {

@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 319</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 320</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -1125,6 +1125,15 @@
     <div id="miniBody" style="flex:1; overflow-y:auto; padding:12px 14px 90px;"></div>
     <div id="miniAlt" style="position:absolute; left:0; right:0; bottom:0; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--line);">
       <button type="button" class="btn-main" id="miniKaydet" style="margin:0;">💾 Kaydet</button>
+    </div>
+  </div>
+  <!-- 🎯 Mini sayım: ürüne dokununca — stok hareketleri + kim, ne zaman, kaç saydı -->
+  <div id="miniUrun" class="sheetOverlay hidden" style="z-index:57;">
+    <div class="sheetCard" style="max-height:85vh; display:flex; flex-direction:column;">
+      <div class="sheetGrip"></div>
+      <div id="miniUrunUst"></div>
+      <div id="miniUrunGovde" style="flex:1; overflow-y:auto; margin:8px 0;"></div>
+      <div class="sheetBtns"><button type="button" id="miniUrunKapat" class="btnGhost">Kapat</button><button type="button" id="miniUrunSay" class="btnMain">Say</button></div>
     </div>
   </div>
   <!-- 🎯 Mini sayım adet kartı: normal sayımdaki kartın aynısı (hesap makinesi tuşları, koli çevirme) -->
@@ -4306,7 +4315,7 @@
     });
     return zxingLoadPromise;
   }
-  // QR OKUNMAZ (build 319): bu ekranlarda QR'ın işi yok; okunursa ürün yerine anlamsız yazı geliyordu ve motoru yavaşlatıyordu.
+  // QR OKUNMAZ (build 320): bu ekranlarda QR'ın işi yok; okunursa ürün yerine anlamsız yazı geliyordu ve motoru yavaşlatıyordu.
   // QR yalnızca Etiket > QR Etiket Doğrulama'da (etiket.html) okunur. codabar: gıdada yok, yanlış okuma kaynağı.
   var BARCODE_FORMATS = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'];
   // iPhone kamerayı varsayılan olarak DÜŞÜK çözünürlükte (640×480) açar; barkod
@@ -4504,7 +4513,7 @@
       for(i = 0; i < n; i++){ g = (gri[i] - lo) * k; g = g < 0 ? 0 : g > 255 ? 255 : g; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = g; }
       t.x.putImageData(img, 0, 0);
     }
-    // KURTARMA MOTORU (build 319, ean-kurtar.js): ZBar/ML Kit'in okuyamadığı EAN-13/UPC barkodlar —
+    // KURTARMA MOTORU (build 320, ean-kurtar.js): ZBar/ML Kit'in okuyamadığı EAN-13/UPC barkodlar —
     // kalın/taşmış çubuk, yaldızlı-buruşuk folyo, barkodun hemen yanında yazı/desen (sessiz bölge yok).
     // Kenardan kenara ölçer; çubuk şişmesinden etkilenmez. Güvence: koruma çizgileri + parite + sağlama hanesi
     // + aynı karede ≥2 tarama çizgisi + ARDIŞIK 2 KAREDE aynı sonuç. Tutmazsa hiçbir şey dönmez.
@@ -5479,7 +5488,7 @@
         : x.sayildi ? '<span style="color:var(--green); white-space:nowrap; font-size:12.5px; font-weight:700;">✓ ' + escapeHtml(fmtQty(x.sayildi.m)) + ' · ' + escapeHtml(x.sayildi.kim) + '</span>'
         : '<button type="button" data-minisay="' + escapeHtml(x.b) + '" style="min-width:84px; flex:none; text-align:center; font-weight:800; padding:8px 10px; border-radius:10px; border:1.5px solid var(--line); background:var(--panel2); color:var(--text);">Say</button>';
       var durum = v !== '' ? '<span style="color:var(--amber); font-weight:700;">⏳ gönderilmedi</span>' : x.sayildi ? '<span style="color:var(--green);">gönderildi</span>' : '';
-      return '<div class="chSatir" id="mini_' + escapeHtml(x.b) + '"><div class="ust" style="align-items:center;"><span style="min-width:0;">' + escapeHtml(x.a || x.b) + (x.ek ? ' <span style="color:var(--accent); font-size:11.5px; font-weight:800;">➕ listede yoktu</span>' : '') + '</span>' + sag + '</div>' +
+      return '<div class="chSatir" id="mini_' + escapeHtml(x.b) + '"><div class="ust" style="align-items:center;"><span data-miniurun="' + escapeHtml(x.b) + '" style="min-width:0; cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px;">' + escapeHtml(x.a || x.b) + (x.ek ? ' <span style="color:var(--accent); font-size:11.5px; font-weight:800;">➕ listede yoktu</span>' : '') + '</span>' + sag + '</div>' +
         '<div class="alt"><span>' + escapeHtml(x.b) + (x.br ? ' · ' + escapeHtml(x.br) : '') + '</span>' + durum + (x.ek && !x.sayildi && v === '' ? '<button type="button" data-miniekcikar="' + escapeHtml(x.b) + '" class="geriBtn" style="margin:0; padding:2px 8px; font-size:11.5px;">Çıkar</button>' : '') + '</div>' +
         (altS === 'kalan' && x.neden && x.neden.length ? '<div class="alt"><span style="color:var(--amber); font-weight:700;">' + x.neden.map(escapeHtml).join(' · ') + '</span></div>' : '') + '</div>';
     }).join('');
@@ -5649,9 +5658,57 @@
     miniQ.mod = 'duzelt'; miniYaz(0);
   });
   function miniBul(bk){ miniTara(bk); }
+  // ---- Ürün detayı: stok hareketleri (yetkisi olana) + kim saydı (yönetici / rapor / düzeltme yetkisi) ----
+  var miniUrunB = null;
+  function miniUrunAc(b){
+    miniUrunB = b;
+    var c = catalogMap.get(b) || {}, x = miniListeTum().filter(function(y){ return y.b === b; })[0] || {};
+    var kimGor = mini.rapor || hasPerm('duzelt');
+    document.getElementById('miniUrunUst').innerHTML = '<div class="sheetTitle">' + escapeHtml(x.a || c.name || b) + '</div>' +
+      '<div class="barcodeDisplay">' + formatBarcodeColored(b) + '</div>' +
+      (x.neden && x.neden.length ? '<div class="hint" style="margin:4px 0; color:var(--amber); font-weight:700;">Listeye girme sebebi: ' + x.neden.map(escapeHtml).join(' · ') + '</div>' : '') +
+      (canSeeStokHrk() ? '<button type="button" id="miniUrunHrk" class="btn-main" style="margin:8px 0 0;">📦 Stok hareketlerini aç</button>' : '');
+    var g = document.getElementById('miniUrunGovde');
+    document.getElementById('miniUrun').classList.remove('hidden');
+    if(!kimGor){ g.innerHTML = '<div class="hint">Kimin saydığını yönetici / rapor yetkisi olanlar görür.</div>'; return; }
+    g.innerHTML = '<div class="hint">⏳ Kim saydı — yükleniyor…</div>';
+    miniIstek({ ne: 'urun', barkod: b, stokKodu: c.stockCode || x.k || '' }, function(err, d){
+      if(miniUrunB !== b) return;
+      if(err){ g.innerHTML = '<div class="hint" style="color:var(--red);">❌ ' + escapeHtml(err) + '</div>'; return; }
+      var tarihTr = function(t){ var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : (t || ''); };
+      var h = '<div style="font-weight:800; margin:4px 0 6px;">🎯 Mini sayımlar <span style="color:var(--muted); font-weight:600;">(son 90 gün)</span></div>';
+      var ms = (d.mini || []).slice().sort(function(p, q){ return (q[0] + q[1]).localeCompare(p[0] + p[1]); });
+      h += ms.length ? ms.map(function(r){
+        var fark = r[4] === null ? '' : (r[4] > 0 ? '+' : '') + fmtQty(r[4]);
+        return '<div class="chSatir"><div class="ust"><span>👤 <b>' + escapeHtml(r[2]) + '</b></span><b style="font-family:var(--mono);">' + escapeHtml(fmtQty(r[3])) + '</b></div>' +
+          '<div class="alt"><span>' + escapeHtml(tarihTr(r[0])) + ' ' + escapeHtml(String(r[1]).substring(0, 5)) + '</span>' +
+          (fark ? '<span style="font-weight:700; color:' + (r[4] === 0 ? 'var(--green)' : 'var(--amber)') + ';">fark ' + escapeHtml(r[4] === 0 ? '0' : fark) + '</span>' : '') +
+          (r[6] ? '<span style="color:var(--green);">ERP\'ye yazıldı</span>' : r[5] ? '<span style="color:var(--amber);">onaylı</span>' : '') + '</div></div>';
+      }).join('') : '<div class="hint">Mini sayımda sayılmamış.</div>';
+      var ss = d.sayim || [];
+      h += '<div style="font-weight:800; margin:12px 0 6px;">📋 Büyük sayım okutmaları' + (ss.length ? ' <span style="color:var(--muted); font-weight:600;">· toplam ' + escapeHtml(fmtQty(ss.reduce(function(t, r){ return t + r[4]; }, 0))) + '</span>' : '') + '</div>';
+      h += ss.length ? ss.slice().reverse().map(function(r){
+        return '<div class="chSatir"><div class="ust"><span>👤 <b>' + escapeHtml(r[2]) + '</b>' + (r[3] ? ' · ' + escapeHtml(r[3]) : '') + '</span><b style="font-family:var(--mono);">' + escapeHtml(fmtQty(r[4])) + '</b></div>' +
+          '<div class="alt"><span>' + escapeHtml(tarihTr(r[0])) + ' ' + escapeHtml(String(r[1]).substring(0, 5)) + '</span>' + (r[5] && r[5] !== b ? '<span>' + escapeHtml(r[5]) + '</span>' : '') + '</div></div>';
+      }).join('') : '<div class="hint">Sayım dosyasında okutması yok.</div>';
+      g.innerHTML = h;
+    });
+  }
+  function miniUrunKapat(){ document.getElementById('miniUrun').classList.add('hidden'); miniUrunB = null; }
+  document.getElementById('miniUrunKapat').addEventListener('click', miniUrunKapat);
+  document.getElementById('miniUrun').addEventListener('click', function(e){
+    if(e.target === this){ miniUrunKapat(); return; }
+    if(e.target.closest && e.target.closest('#miniUrunHrk')){
+      var b = miniUrunB; miniUrunKapat();
+      stokHrkScreenEl.style.zIndex = '58';   // mini sayımın üstünde açılsın; kapatınca mini sayıma dönülür
+      stokHrkAra(b);
+    }
+  });
+  document.getElementById('miniUrunSay').addEventListener('click', function(){ var b = miniUrunB; if(!b) return; miniUrunKapat(); miniKartAc(b, mini.d[b] ? 'duzelt' : 'ekle', null); });
   miniEl.addEventListener('click', function(e){
-    var t = e.target.closest && e.target.closest('[data-minikapat],[data-minisekme],#miniKamera,#miniYenile,[data-minisay],[data-minialt],[data-minifiltre],[data-minisfiltre],[data-miniekcikar],#miniSecHepsi,#miniOnayla,#miniOnayIptal,[data-minisec]');
+    var t = e.target.closest && e.target.closest('[data-minikapat],[data-minisekme],#miniKamera,#miniYenile,[data-minisay],[data-minialt],[data-miniurun],[data-minifiltre],[data-minisfiltre],[data-miniekcikar],#miniSecHepsi,#miniOnayla,#miniOnayIptal,[data-minisec]');
     if(!t) return;
+    if(t.hasAttribute('data-miniurun')){ miniUrunAc(t.getAttribute('data-miniurun')); return; }
     if(t.hasAttribute('data-minialt')){ mini.alt = t.getAttribute('data-minialt'); mini.ara = ''; miniCiz(); miniBodyEl.scrollTop = 0; return; }
     if(t.hasAttribute('data-minisay')){ var sb = t.getAttribute('data-minisay'); miniKartAc(sb, mini.d[sb] ? 'duzelt' : 'ekle', null); return; }
     if(t.hasAttribute('data-minifiltre')){ mini.filtre = t.getAttribute('data-minifiltre'); miniCiz(); return; }
@@ -7492,7 +7549,7 @@
     hizliGecisCiz();
     if(!stokHrkSon) setTimeout(function(){ stokHrkInputEl.focus(); }, 80);
   }
-  function closeStokHrkScreen(){ stokHrkKameraKapat(); var el = document.getElementById('stokHrkScreen'); if(el) el.classList.add('hidden'); }
+  function closeStokHrkScreen(){ stokHrkKameraKapat(); var el = document.getElementById('stokHrkScreen'); if(el){ el.classList.add('hidden'); el.style.zIndex = '50'; } }
   // Kamera: Ürün Hareketleri'ndeki gibi ekranın üstünde, açık kaldıkça okur.
   var stokHrkCam = { stream: null, motor: null, track: null, fener: false };
   function stokHrkFlash(renk){ var f = document.getElementById('stokHrkFlash'); f.className = 'camFlash ' + renk; f.style.opacity = 1; setTimeout(function(){ f.style.opacity = 0; }, 140); }

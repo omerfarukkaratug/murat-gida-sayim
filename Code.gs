@@ -4197,6 +4197,26 @@ function miniSayim(p, callback) {
     gunlukYaz('mini_sayim', String(p.user || ''), 'Mini sayım liste uzunluğu: ' + yeniAdet, false);
     return outJson({ status: 'ok', adet: yeniAdet }, callback);
   }
+  if (ne === 'urun') {   // bir ürünü kim, ne zaman, kaç saydı: mini sayımlar (90 gün) + büyük sayım okutmaları (Sayim sekmesi)
+    if (!rapor && auth.permissions.indexOf('duzelt') === -1) return outJson({ status: 'error', message: 'Bu işlem için yetkin yok' }, callback);
+    var uBk = String(p.barkod || '').trim(), uKod = String(p.stokKodu || '').trim();
+    if (!uBk && !uKod) return outJson({ status: 'error', message: 'Ürün yok' }, callback);
+    var tz = 'Europe/Istanbul';
+    var metinT = function (v, f) { return v instanceof Date ? Utilities.formatDate(v, tz, f) : String(v || ''); };
+    var miniS = miniKayitlar(90).filter(function (r) { return uKod ? String(r[5]) === uKod || String(r[3]) === uBk : String(r[3]) === uBk; })
+      .map(function (r) { return [metinT(r[0], 'yyyy-MM-dd'), metinT(r[1], 'HH:mm:ss'), String(r[2]), Number(r[8]), r[9] === '' ? null : Number(r[9]), String(r[12] || ''), String(r[13] || '')]; });
+    var sayimS = [], sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Sayim');
+    if (sh && sh.getLastRow() >= 2) {
+      // Stok koduna göre (aynı ürünün koli / farklı barkodları da gelsin); stok kodu yoksa barkoda göre. TextFinder: tüm sayfayı okumadan bulur.
+      var kolon = uKod ? 5 : 6, aranan = uKod || uBk, satirNo = {};
+      sh.getRange(2, kolon, sh.getLastRow() - 1, 1).createTextFinder(aranan).matchEntireCell(true).findAll().forEach(function (c) { satirNo[c.getRow()] = true; });
+      var nolar = Object.keys(satirNo).map(Number).sort(function (x, y) { return x - y; }).slice(-300);
+      var ekle = function (r) { sayimS.push([metinT(r[0], 'yyyy-MM-dd'), metinT(r[1], 'HH:mm:ss'), String(r[2] || ''), String(r[12] || ''), Number(r[8]) || 0, String(r[5] || '')]); };
+      if (nolar.length <= 25) nolar.forEach(function (rn) { ekle(sh.getRange(rn, 1, 1, 13).getValues()[0]); });
+      else { var ilkS = nolar[0], blok = sh.getRange(ilkS, 1, nolar[nolar.length - 1] - ilkS + 1, 13).getValues(); nolar.forEach(function (rn) { ekle(blok[rn - ilkS]); }); }
+    }
+    return outJson({ status: 'ok', mini: miniS, sayim: sayimS }, callback);
+  }
   if (ne === 'onay') {   // farkı ERP'ye düzeltme olarak yazılsın (ERP bilgisayarında sayim-aktar.ps1 7) ya da onay geri alınsın
     if (!rapor) return outJson({ status: 'error', message: 'Bu işlem için yetkin yok' }, callback);
     var oIds = {}; String(p.idler || '').split(',').forEach(function (x) { x = x.trim(); if (x) oIds[x] = true; });
