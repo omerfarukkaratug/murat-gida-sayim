@@ -4299,8 +4299,9 @@
       var sg = rafEtiketSayfasi(parca, r.tur === 'rulo' ? 'rulo' : 'zebra', svgZ);
       if(!parca.length){ $('baski').innerHTML = ''; document.title = 'HAZIR'; return; }
       var elG = $('baski');
-      elG.innerHTML = '<style>' + sg.css + ' .rfSerit{padding-top:0 !important;} .rfEt{height:' + hMm + 'mm !important;' + (r.tur === 'rulo' ? ' border-bottom:0.4mm dashed #000 !important;' : ' border-bottom:0 !important;') + '} .rfKutu{zoom:' + olcek + '; width:58mm; background:#fff;}</style>' +
-        sg.etler.map(function(h){ return '<div class="rfKutu">' + h + '</div>'; }).join('');
+      elG.innerHTML = '<style>' + sg.css + ' .rfSerit{padding-top:0 !important;} .rfEt{height:' + hMm + 'mm !important;' + (r.tur === 'rulo' ? ' border-bottom:0.4mm dashed #000 !important;' : ' border-bottom:0 !important;') + '} .rfKutu{zoom:' + olcek + '; width:58mm; height:auto; background:#fff; overflow:visible;}</style>' +
+        // "sayfa" sınıfı: baskı programı etiketleri #baski .sayfa ile sayar (yoksa "boş çıktı" deyip basmaz)
+        sg.etler.map(function(h){ return '<div class="rfKutu sayfa">' + h + '</div>'; }).join('');
       document.title = 'HAZIR';
       return;
     }
