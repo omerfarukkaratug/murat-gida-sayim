@@ -23,7 +23,7 @@ $Sumatra       = Join-Path $Klasor "SumatraPDF.exe"
 $IsKlasoru     = Join-Path $Klasor "is"
 $Profil        = Join-Path $Klasor "tarayici-profil"
 $BeklemeSn     = 3      # iki sorgu arasi bekleme
-$AjanSurum     = "173"  # sunucuya bildirilir; uygulama eski programi uyarir
+$AjanSurum     = "174"  # sunucuya bildirilir; uygulama eski programi uyarir
 Add-Type -AssemblyName System.Drawing   # Zebra etiketi goruntu olarak basilir
 # Raf etiketi (rulo): Zebra'ya surucuyu atlayarak DOGRUDAN EPL komutuyla basilir. Kagit genisligi / boyu / "surekli kagit"
 # her iste komutla soylenir; Windows'taki surucu ayarina (urun etiketinin olcusune) dokunulmaz.
@@ -59,7 +59,8 @@ public class MkHamYazici {
       int grup = surekli ? 4 : 1;
       for (int e = 0; e < adet; e += grup) {
         int k = Math.Min(grup, adet - e), boy = hDot * k;
-        byte[] bas = System.Text.Encoding.ASCII.GetBytes("\r\nN\r\nJF\r\nq" + wDot + "\r\nQ" + boy + "," + (surekli ? "0" : "24") + "\r\nZT\r\nGW0,0," + bpr + "," + boy + ",");
+        // Surekli rulo: JB = her formdan sonra "kesme yerine itme" kapali -> etiketler art arda, arada bos kagit kalmaz
+        byte[] bas = System.Text.Encoding.ASCII.GetBytes("\r\nN\r\n" + (surekli ? "JB" : "JF") + "\r\nq" + wDot + "\r\nQ" + boy + "," + (surekli ? "0" : "24") + "\r\nZT\r\nGW0,0," + bpr + "," + boy + ",");
         ms.Write(bas, 0, bas.Length);
         byte[] v = new byte[bpr * boy];
         for (int y = 0; y < boy; y++) {
@@ -72,6 +73,10 @@ public class MkHamYazici {
         }
         ms.Write(v, 0, v.Length);
         byte[] son = System.Text.Encoding.ASCII.GetBytes("\r\nP1\r\n"); ms.Write(son, 0, son.Length);
+      }
+      if (surekli && adet > 0) {
+        // Son etiket kafanin altinda kalmasin: 20 mm bos ilerlet (kesme payi, bir kez), sonra urun etiketleri icin eski davranisa (JF) don
+        byte[] it = System.Text.Encoding.ASCII.GetBytes("\r\nN\r\nQ160,0\r\nP1\r\nJF\r\n"); ms.Write(it, 0, it.Length);
       }
       return ms.ToArray();
     }
