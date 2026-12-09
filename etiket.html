@@ -4238,21 +4238,21 @@
     window.MB_MAKBUZ = true;
     var t = m.t || {}, z = String(t.zaman || ''), kalan = t.kalan;
     var sat = function(a, b, st){ return '<div style="display:flex; justify-content:space-between; gap:6px;' + (st || '') + '"><span>' + a + '</span><span style="text-align:right;">' + b + '</span></div>'; };
-    var hr = '<div style="border-top:1px dashed #000; margin:5px 0;"></div>';
-    var html = '<div class="sayfa" style="width:72mm; margin:0; padding:2mm 1.5mm; background:#fff; color:#000; font-family:\'Courier New\', monospace; font-size:12px; line-height:1.35; box-sizing:border-box;">' +
+    var hr = '<div style="border-top:1.5px dashed #000; margin:5px 0;"></div>';
+    var html = '<div class="sayfa" style="width:72mm; margin:0; padding:2mm 1.5mm; background:#fff; color:#000; font-family:\'Courier New\', monospace; font-size:12.5px; font-weight:700; line-height:1.35; box-sizing:border-box; -webkit-font-smoothing:none; text-rendering:geometricPrecision;">' +
       '<div style="text-align:center;"><img src="logo-header.png" alt="" style="height:30px; filter:grayscale(1) contrast(1.4);"><div style="font-weight:800; font-size:11px;">' + esc(m.unvan || '') + '</div></div>' + hr +
       '<div style="text-align:center; font-weight:800; font-size:15px;">TAHSİLAT MAKBUZU</div>' + (m.kopya ? '<div style="text-align:center; font-weight:800;">** KOPYA **</div>' : '') +
       (t.durum === 'iptal' ? '<div style="text-align:center; font-weight:800; font-size:15px;">*** İPTAL EDİLDİ ***</div>' : '') +
       sat('Makbuz No', '<b>' + esc(t.no) + '</b>') + (t.seri ? sat(esc(t.kasa) + ' sıra no', '<b>' + esc(t.seri) + '</b>') : '') + sat('Tarih', esc(z.slice(8, 10) + '.' + z.slice(5, 7) + '.' + z.slice(0, 4) + ' ' + z.slice(11, 16))) + hr +
       '<div style="font-weight:800;">' + esc(t.cariAd) + '</div><div>Cari kodu: ' + esc(t.cariKod) + '</div>' + hr +
-      sat('TUTAR', esc(mbTL(t.tutar)), ' font-size:18px; font-weight:800;') + '<div style="font-size:10.5px;">Yalnız ' + esc(mbYazi(t.tutar)) + '</div>' +
+      sat('TUTAR', esc(mbTL(t.tutar)), ' font-size:18px; font-weight:800;') + '<div style="font-size:11px;">Yalnız ' + esc(mbYazi(t.tutar)) + '</div>' +
       sat('Ödeme şekli', esc(t.yontem)) + (t.aciklama ? '<div>Açıklama: ' + esc(t.aciklama) + '</div>' : '') + hr +
       sat('Önceki bakiye', esc(mbBakiye(t.onceki))) + sat('Bu tahsilat', '−' + esc(mbTL(t.tutar))) +
       sat(Number(kalan) < 0 ? 'ALACAK' : 'KALAN BORÇ', esc(kalan === null || kalan === '' || kalan === undefined ? '—' : Math.abs(Number(kalan)) < 0.005 ? 'Hesap kapalı' : mbTL(Math.abs(Number(kalan)))), ' font-weight:800; font-size:14px;') +
-      '<div style="font-size:9.5px; margin-top:3px;">Bakiye ERP kayıtlarına göredir; ERP\'ye henüz işlenmemiş tahsilatlar düşülmüştür.</div>' +
+      '<div style="font-size:10.5px; margin-top:3px;">Bakiye ERP kayıtlarına göredir; ERP\'ye henüz işlenmemiş tahsilatlar düşülmüştür.</div>' +
       '<div style="display:flex; gap:8px; margin-top:8px;"><div style="flex:1; text-align:center; font-size:11px;"><div style="height:34px; border-bottom:1px solid #000; margin-bottom:3px;"></div>Düzenleyen<br><b>' + esc(t.personel) + '</b></div>' +
       '<div style="flex:1; text-align:center; font-size:11px;"><div style="height:34px; border-bottom:1px solid #000; margin-bottom:3px;"></div>Teslim eden<br><b>' + esc(t.teslimEden) + '</b></div></div>' + hr +
-      '<div style="text-align:center; font-size:9.5px;">KRT Saha ile hazırlanmıştır · krtsaha.com</div></div>';
+      '<div style="text-align:center; font-size:10.5px;">KRT Saha ile hazırlanmıştır · krtsaha.com</div></div>';
     var el = $('baski'); el.innerHTML = html;
     var bitir = function(){
       var h = Math.ceil(el.querySelector('.sayfa').getBoundingClientRect().height / 3.7795) + 6;   // px → mm (+ kesim payı)
