@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 333</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 334</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -6047,6 +6047,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-rafsekme]'), function(b){ b.classList.toggle('on', b.getAttribute('data-rafsekme') === rafS.sekme); });
     var kam = !!rafCam.stream, h = '', bek = rafKuyrukOku();
     if(rafS.hata) h += '<div class="hint" style="color:var(--red);">❌ ' + escapeHtml(rafS.hata) + '</div>';
+    h += rafIsHtml();
     if(bek.length) h += '<div class="chSatir" style="border-left:4px solid var(--amber);"><b>⏳ ' + bek.length + ' yerleştirme gönderilmedi</b><div class="hint" style="margin:2px 0 0;">' + (navigator.onLine ? 'Gönderiliyor…' : 'İnternet gelince kendiliğinden gönderilir — telefonu kapatma.') + '</div></div>';
     if(rafS.sekme === 'yerlestir'){
       var A = rafS.aktif;
@@ -6160,9 +6161,42 @@
     var B = rafS.baski, e = rafEtiketListe(); if(!B || !e.length) return;
     rafIstek({ ne: 'raf_bas', yazici: yazici, tur: B.tur, etiketler: JSON.stringify(e) }, function(err, d){
       if(err){ errorToast('Gönderilemedi: ' + err); return; }
-      rafS.baski = null; rafCiz();
-      successToast('📡 ' + e.length + ' etiket ' + d.yazici + ' yazıcısına gönderildi' + (d.cevrimici ? '' : ' (bilgisayar kapalı — açılınca basılır)'));
+      rafS.baski = null;
+      rafS.is = { id: d.isId, yazici: d.yazici, adet: e.length, durum: 'bekliyor', mesaj: '', bas: Date.now(), cevrimici: !!d.cevrimici };
+      rafCiz(); rafIsIzle();
     });
+  }
+  // ---- Gönderilen işin süreci (Etiket ekranındaki gibi) ----
+  var rafIsZaman = null;
+  function rafIsIzle(){
+    clearTimeout(rafIsZaman);
+    var I = rafS.is; if(!I || /^(basildi|hata|iptal)$/.test(I.durum)) return;
+    if(Date.now() - I.bas > 10 * 60000) return;   // 10 dakikadan sonra izlemeyi bırak
+    rafIsZaman = setTimeout(function(){
+      rafIstek({ ne: 'is_durum', id: I.id }, function(err, d){
+        if(rafS.is !== I) return;
+        if(!err){ I.durum = d.is.durum; I.mesaj = d.is.mesaj; I.cevrimici = d.cevrimici; }
+        if(!rafEl.classList.contains('hidden')) rafCiz();
+        if(I.durum === 'basildi'){ beep(1046, 90, 0.16); if(navigator.vibrate) navigator.vibrate(40); }
+        rafIsIzle();
+      }, 20000);
+    }, I.durum === 'bekliyor' && Date.now() - I.bas < 4000 ? 1500 : 3000);
+  }
+  function rafIsHtml(){
+    var I = rafS.is; if(!I) return '';
+    var sn = Math.round((Date.now() - I.bas) / 1000), sure = sn < 60 ? sn + ' sn' : Math.floor(sn / 60) + ' dk ' + (sn % 60) + ' sn';
+    var D = {
+      onay_bekliyor: ['⏳', 'Onay bekliyor — yazıcının bilgisayarında Etiket → Yazıcılar\'dan onaylanmalı', 'var(--amber)'],
+      bekliyor: ['⏳', I.cevrimici ? 'Sırada — baskı programı alıyor… (' + sure + ')' : 'Sırada — yazıcının bilgisayarı kapalı ya da program çalışmıyor; açılınca basılır', I.cevrimici ? 'var(--accent)' : 'var(--amber)'],
+      basiliyor: ['🖨️', 'Basılıyor… (' + sure + ')', 'var(--accent)'],
+      basildi: ['✅', 'Basıldı' + (I.mesaj ? ' · ' + I.mesaj : ''), 'var(--green)'],
+      hata: ['❌', 'Basılamadı: ' + (I.mesaj || 'bilinmeyen hata'), 'var(--red)'],
+      iptal: ['⛔', 'İptal edildi', 'var(--muted)']
+    }[I.durum] || ['•', I.durum, 'var(--muted)'];
+    return '<div class="chSatir" style="border-left:5px solid ' + D[2] + ';"><div class="ust" style="align-items:flex-start;"><span><b>📡 ' + escapeHtml(I.yazici) + ' · ' + I.adet + ' etiket</b><br><span style="color:' + D[2] + '; font-weight:700;">' + D[0] + ' ' + escapeHtml(D[1]) + '</span></span>' +
+      '<button type="button" data-rafiskapat="1" style="background:none; border:0; color:var(--muted); font-size:18px;">✕</button></div>' +
+      (/^(bekliyor|onay_bekliyor|basiliyor)$/.test(I.durum) ? '<button type="button" class="geriBtn" data-rafisislem="iptal" style="margin:8px 0 0;">⛔ İptal et</button>' : '') +
+      (/^(hata|iptal|basildi)$/.test(I.durum) ? '<button type="button" class="geriBtn" data-rafisislem="tekrar" style="margin:8px 0 0;">🔁 ' + (I.durum === 'basildi' ? 'Bir daha bas' : 'Yeniden dene') + '</button>' : '') + '</div>';
   }
   function rafEtiketYazdir(tur){
     var l0 = (rafS.raflar || []).filter(function(r){ return rafS.secili[r[0]]; }).sort(function(a, b){ return a[0] < b[0] ? -1 : 1; });
@@ -6193,7 +6227,7 @@
   }
   // ---- Olaylar ----
   rafEl.addEventListener('click', function(e){
-    var t = e.target.closest && e.target.closest('[data-rafkat],[data-raftip],[data-rafformkat],[data-rafformbolum],[data-rafformiptal],[data-rafformkaydet],[data-rafkapat],[data-rafsekme],#rafKamera,[data-rafbirak],[data-rafcikar],[data-rafcikargonder],[data-rafstokyok],[data-rafekle],[data-rafduzenle],[data-rafsil],[data-rafyazdir],[data-rafhepsisec],[data-rafbasyz],[data-rafbascihaz],[data-rafbaskapat]');
+    var t = e.target.closest && e.target.closest('[data-rafkat],[data-raftip],[data-rafformkat],[data-rafformbolum],[data-rafformiptal],[data-rafformkaydet],[data-rafkapat],[data-rafsekme],#rafKamera,[data-rafbirak],[data-rafcikar],[data-rafcikargonder],[data-rafstokyok],[data-rafekle],[data-rafduzenle],[data-rafsil],[data-rafyazdir],[data-rafhepsisec],[data-rafbasyz],[data-rafbascihaz],[data-rafbaskapat],[data-rafiskapat],[data-rafisislem]');
     if(!t) return;
     if(t.hasAttribute('data-rafkat')){ rafS.kat = Number(t.getAttribute('data-rafkat')) || 0; rafCiz(); return; }
     var F = rafS.form;
@@ -6267,6 +6301,16 @@
     if(t.hasAttribute('data-rafbasyz')){ t.disabled = true; rafBaskiGonder(t.getAttribute('data-rafbasyz')); return; }
     if(t.hasAttribute('data-rafbascihaz')){ var tb = rafS.baski && rafS.baski.tur; rafS.baski = null; rafCiz(); if(tb) rafEtiketYazdir(tb); return; }
     if(t.hasAttribute('data-rafbaskapat')){ rafS.baski = null; rafCiz(); return; }
+    if(t.hasAttribute('data-rafiskapat')){ rafS.is = null; clearTimeout(rafIsZaman); rafCiz(); return; }
+    if(t.hasAttribute('data-rafisislem') && rafS.is){
+      var I = rafS.is, isl = t.getAttribute('data-rafisislem'); t.disabled = true;
+      rafIstek({ ne: 'is_islem', id: I.id, islem: isl }, function(err){
+        t.disabled = false; if(err){ errorToast(err); return; }
+        if(isl === 'iptal') I.durum = 'iptal'; else { I.durum = 'bekliyor'; I.mesaj = ''; I.bas = Date.now(); }
+        rafCiz(); rafIsIzle();
+      });
+      return;
+    }
   });
   function rafFormOku(){
     var F = rafS.form; if(!F) return;

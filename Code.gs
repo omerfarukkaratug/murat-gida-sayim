@@ -4335,6 +4335,19 @@ function urunYeri(p, callback) {
     var fazla = bsh.getLastRow() - 1 - BASKI_IS_SAKLA; if (fazla > 0) bsh.deleteRows(2, fazla);
     return outJson({ status: 'ok', isId: isId, cevrimici: yz.cevrimici, yazici: yz.ad }, callback);
   }
+  if (ne === 'is_durum' || ne === 'is_islem') {   // gönderilen raf etiketi işinin süreci (etiketteki gibi): bekliyor → basılıyor → basıldı / hata
+    var isNo = String(p.id || ''); if (!/^RF[0-9a-f]+$/i.test(isNo)) return outJson({ status: 'error', message: 'Geçersiz iş' }, callback);
+    var bdS = baskiSayfa(BASKI_IS_SEKME, BASKI_IS_BASLIK), bdR = baskiSatirlar(bdS, 9), bul = null;
+    for (var bi = bdR.length - 1; bi >= 0; bi--) { if (String(bdR[bi][0]) === isNo) { bul = bdR[bi]; break; } }
+    if (!bul) return outJson({ status: 'error', message: 'İş bulunamadı' }, callback);
+    if (ne === 'is_islem') {
+      if (String(bul[2]).toLowerCase() !== ben.toLowerCase() && !yon) return outJson({ status: 'error', message: 'Bu iş senin değil' }, callback);
+      return baskiIslem(isNo, String(p.islem) === 'iptal' ? 'iptal' : 'tekrar', callback);
+    }
+    try { baskiTakilanlariKapat(bdS, bdR); } catch (te) {}
+    var yzA = baskiYazicilar().filter(function (y) { return y.kimlik === String(bul[3]); })[0];
+    return outJson({ status: 'ok', is: baskiIsOzet(bul), yazici: yzA ? yzA.ad : String(bul[3]), cevrimici: yzA ? !!yzA.cevrimici : false }, callback);
+  }
   if (ne === 'raftan_cikar') {   // raf kontrolü: "burada yok" denen ürünler raftan çıkar
     var kod3 = String(p.kod || ''), ank = []; try { ank = JSON.parse(String(p.anahtarlar || '[]')); } catch (e) { ank = []; }
     var kl3 = LockService.getScriptLock(); kl3.waitLock(20000);
