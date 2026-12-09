@@ -4307,7 +4307,8 @@ function miniSayim(p, callback) {
     if (sh && sh.getLastRow() >= 2) {
       // Stok koduna göre (aynı ürünün koli / farklı barkodları da gelsin); stok kodu yoksa barkoda göre. TextFinder: tüm sayfayı okumadan bulur.
       var kolon = uKod ? 5 : 6, aranan = uKod || uBk, satirNo = {};
-      sh.getRange(2, kolon, sh.getLastRow() - 1, 1).createTextFinder(aranan).matchEntireCell(true).findAll().forEach(function (c) { satirNo[c.getRow()] = true; });
+      // (TextFinder kendi sunucumuzda yok: sütun bir kez okunup taranır)
+      sh.getRange(2, kolon, sh.getLastRow() - 1, 1).getValues().forEach(function (r, i) { if (String(r[0]).trim() === aranan) satirNo[i + 2] = true; });
       var nolar = Object.keys(satirNo).map(Number).sort(function (x, y) { return x - y; }).slice(-300);
       var ekle = function (r) { sayimS.push([metinT(r[0], 'yyyy-MM-dd'), metinT(r[1], 'HH:mm:ss'), String(r[2] || ''), String(r[12] || ''), Number(r[8]) || 0, String(r[5] || '')]); };
       if (nolar.length <= 25) nolar.forEach(function (rn) { ekle(sh.getRange(rn, 1, 1, 13).getValues()[0]); });
