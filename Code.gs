@@ -152,6 +152,9 @@ function doGet(e) {
   if (e.parameter && e.parameter.action === 'mini_sayim') {
     return miniSayim(e.parameter, e.parameter.callback);
   }
+  if (e.parameter && e.parameter.action === 'urun_yeri') {
+    return urunYeri(e.parameter, e.parameter.callback);
+  }
   if (e.parameter && e.parameter.action === 'bolum_kontrol') {
     return bolumKontrol(e.parameter, e.parameter.callback);
   }
@@ -4122,6 +4125,99 @@ function miniListeHesapla(adet) {
   // Eksi stoktaki ürünlerin HEPSİ listeye girer (uzunluk sınırına sayılmaz); "normal" ürünlerden en riskli 'adet' tanesi.
   var eksiler = liste.filter(function (x) { return x[4].indexOf('Eksi stok') !== -1; });
   return eksiler.concat(liste.filter(function (x) { return x[4].indexOf('Eksi stok') === -1; }).slice(0, adet));
+}
+// =====================================================================
+//  📍 ÜRÜN YERLERİ: her ürün mağazada nerede, depoda nerede.
+//  İlk eşleştirme büyük sayımın okutmalarından (her okutma hangi reyonda yapıldıysa); sonra personel ürün kartından düzeltir.
+//  Elle girilen yer, sayımdan gelen hesapla EZİLMEZ.
+// =====================================================================
+var URUN_YERI_BASLIK = ['Anahtar', 'Barkod', 'Ürün', 'Mağaza', 'Mağaza Kaynak', 'Mağaza Tarih', 'Depo', 'Depo Kaynak', 'Depo Tarih', 'Diğer Yerler'];
+function urunYeriSheet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('UrunYeri');
+  if (!sh) { sh = ss.insertSheet('UrunYeri'); sh.getRange(1, 1, 1, URUN_YERI_BASLIK.length).setValues([URUN_YERI_BASLIK]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+function urunYeriOku() {
+  var sh = urunYeriSheet(), n = sh.getLastRow() - 1, m = {};
+  if (n < 1) return m;
+  sh.getRange(2, 1, n, URUN_YERI_BASLIK.length).getValues().forEach(function (r, i) {
+    var k = String(r[0] || ''); if (!k) return;
+    m[k] = { satir: i + 2, b: String(r[1] || ''), ad: String(r[2] || ''), m: String(r[3] || ''), mk: String(r[4] || ''), mt: String(r[5] || ''), d: String(r[6] || ''), dk: String(r[7] || ''), dt: String(r[8] || ''), diger: String(r[9] || '') };
+  });
+  return m;
+}
+function urunYeriAnahtar(kod, bk) { kod = String(kod || '').trim(); return kod ? kod : (String(bk || '').trim() ? 'B:' + String(bk).trim() : ''); }
+function urunYeriDepoMu(reyon) { return /^depo\b/i.test(String(reyon || '').trim()); }
+// Sayım okutmalarından: her ürün için mağaza tarafında ve depo tarafında en çok adet okutulan reyon
+function urunYeriSayimdan() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Sayim'), sonuc = {};
+  if (!sh || sh.getLastRow() < 2) return sonuc;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 13).getValues().forEach(function (r) {
+    var reyon = String(r[12] || '').replace(/\s*\/\s*/g, ' / ').trim(); if (!reyon || reyon === '(reyonsuz)') return;
+    var k = urunYeriAnahtar(r[4], r[5]); if (!k) return;
+    var u = sonuc[k] || (sonuc[k] = { b: String(r[5] || ''), ad: String(r[3] || ''), m: {}, d: {} });
+    var taraf = urunYeriDepoMu(reyon) ? u.d : u.m, adet = Math.abs(Number(r[8]) || 0);
+    var x = taraf[reyon] || (taraf[reyon] = { adet: 0, kez: 0 }); x.adet += adet; x.kez++;
+  });
+  var enIyi = function (t) { var en = '', ea = -1, ek = -1; Object.keys(t).forEach(function (r) { if (t[r].adet > ea || (t[r].adet === ea && t[r].kez > ek)) { en = r; ea = t[r].adet; ek = t[r].kez; } }); return en; };
+  Object.keys(sonuc).forEach(function (k) {
+    var u = sonuc[k]; u.mY = enIyi(u.m); u.dY = enIyi(u.d);
+    u.digerY = Object.keys(u.m).concat(Object.keys(u.d)).filter(function (r) { return r !== u.mY && r !== u.dY; });
+  });
+  return sonuc;
+}
+function urunYeri(p, callback) {
+  var auth = kimlikOnbellek(p.user, p.pass);
+  if (!auth.ok) return outJson({ status: 'error', kimlik: true, message: 'Giriş gerekli' }, callback);
+  var ne = String(p.ne || 'liste'), yon = auth.role === 'yonetici', ben = String(p.user || '');
+  if (ne === 'liste') {   // telefon önbelleği: [anahtar, barkod, mağaza, depo, diğer]
+    var m = urunYeriOku();
+    return outJson({ status: 'ok', yerler: Object.keys(m).map(function (k) { var u = m[k]; return [k, u.b, u.m, u.d, u.diger]; }) }, callback);
+  }
+  if (ne === 'onizle' || ne === 'uygula') {
+    if (!yon) return outJson({ status: 'error', message: 'Bu işlem yalnız yönetici için' }, callback);
+    var kilit = LockService.getScriptLock(); if (!kilit.tryLock(30000)) return outJson({ status: 'error', message: 'Başka bir işlem sürüyor, biraz sonra dene' }, callback);
+    try {
+      var hs = urunYeriSayimdan(), mevcut = urunYeriOku(), st = { urun: 0, ikisi: 0, sadeceMagaza: 0, sadeceDepo: 0, cokYer: 0, yeni: 0, degisen: 0, elleKorunan: 0 }, ornek = [];
+      var zaman = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd HH:mm'), yazilacak = [];
+      Object.keys(hs).forEach(function (k) {
+        var u = hs[k], e = mevcut[k]; st.urun++;
+        if (u.mY && u.dY) st.ikisi++; else if (u.mY) st.sadeceMagaza++; else if (u.dY) st.sadeceDepo++;
+        if (u.digerY.length) { st.cokYer++; if (ornek.length < 25) ornek.push([u.ad, u.mY, u.dY, u.digerY.join(' · ')]); }
+        var yeniM = u.mY, yeniD = u.dY, mk = 'sayım', dk = 'sayım', mt = zaman, dt = zaman;
+        if (e) {   // elle girilen korunur
+          if (/^elle/.test(e.mk)) { yeniM = e.m; mk = e.mk; mt = e.mt; st.elleKorunan++; }
+          if (/^elle/.test(e.dk)) { yeniD = e.d; dk = e.dk; dt = e.dt; }
+          if (yeniM === e.m && yeniD === e.d) { if (!yeniM && !yeniD) return; yazilacak.push([k, u.b || e.b, u.ad || e.ad, e.m, e.mk, e.mt, e.d, e.dk, e.dt, u.digerY.join(' · ')]); return; }
+          st.degisen++;
+        } else st.yeni++;
+        yazilacak.push([k, u.b, u.ad, yeniM, yeniM ? mk : '', yeniM ? mt : '', yeniD, yeniD ? dk : '', yeniD ? dt : '', u.digerY.join(' · ')]);
+      });
+      // Sayımda hiç okutulmamış ama daha önce elle girilmiş ürünler kalır
+      Object.keys(mevcut).forEach(function (k) { if (!hs[k]) { var e = mevcut[k]; yazilacak.push([k, e.b, e.ad, e.m, e.mk, e.mt, e.d, e.dk, e.dt, e.diger]); } });
+      if (ne === 'onizle') return outJson({ status: 'ok', ozet: st, ornek: ornek, toplam: yazilacak.length }, callback);
+      var sh = urunYeriSheet();
+      if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, URUN_YERI_BASLIK.length).clearContent();
+      if (yazilacak.length) sh.getRange(2, 1, yazilacak.length, URUN_YERI_BASLIK.length).setNumberFormat('@').setValues(yazilacak);
+      gunlukYaz('urun_yeri', ben, 'Sayımdan ürün yerleri yazıldı: ' + yazilacak.length + ' ürün', false);
+      return outJson({ status: 'ok', ozet: st, toplam: yazilacak.length }, callback);
+    } finally { kilit.releaseLock(); }
+  }
+  if (ne === 'ayarla') {   // ürün kartından elle: taraf m (mağaza) / d (depo), yer boş = sil
+    var k = urunYeriAnahtar(p.stokKodu, p.barkod); if (!k) return outJson({ status: 'error', message: 'Ürün yok' }, callback);
+    var taraf = String(p.taraf) === 'd' ? 'd' : 'm', yer = String(p.yer || '').replace(/\s*\/\s*/g, ' / ').trim().substring(0, 120);
+    if (yer && (taraf === 'd') !== urunYeriDepoMu(yer)) return outJson({ status: 'error', message: taraf === 'd' ? 'Depo yeri "Depo" bölgesinden seçilmeli' : 'Mağaza yeri depodan seçilemez' }, callback);
+    var kl = LockService.getScriptLock(); kl.waitLock(20000);
+    try {
+      var sh2 = urunYeriSheet(), mv = urunYeriOku(), e2 = mv[k], z2 = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd HH:mm');
+      var satir = e2 ? [k, e2.b || String(p.barkod || ''), e2.ad || String(p.ad || ''), e2.m, e2.mk, e2.mt, e2.d, e2.dk, e2.dt, e2.diger] : [k, String(p.barkod || ''), String(p.ad || '').substring(0, 120), '', '', '', '', '', '', ''];
+      if (taraf === 'm') { satir[3] = yer; satir[4] = yer ? 'elle: ' + ben : ''; satir[5] = yer ? z2 : ''; } else { satir[6] = yer; satir[7] = yer ? 'elle: ' + ben : ''; satir[8] = yer ? z2 : ''; }
+      var hedef = e2 ? sh2.getRange(e2.satir, 1, 1, URUN_YERI_BASLIK.length) : sh2.getRange(sh2.getLastRow() + 1, 1, 1, URUN_YERI_BASLIK.length);
+      hedef.setNumberFormat('@').setValues([satir]);
+      return outJson({ status: 'ok', yer: [k, satir[1], satir[3], satir[6], satir[9]] }, callback);
+    } finally { kl.releaseLock(); }
+  }
+  return outJson({ status: 'error', message: 'Bilinmeyen işlem' }, callback);
 }
 function miniListeOku() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('MiniListe');

@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 325</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 326</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -1492,6 +1492,9 @@
         </button>
         <button id="adminExportBtn" style="width:100%; margin-bottom:10px; background:var(--panel); border:1.5px solid var(--line); color:var(--text); padding:12px; text-align:left; line-height:1.5;">
           📥 Son Stok Sayımını İndir (CSV)<br><span style="font-weight:500; font-size:11px; color:var(--muted);">"Sayımı Bitir"i en az bir kez çalıştırmış olman gerekir — ERP12'ye aktarmak için</span>
+        </button>
+        <button type="button" id="adminYerBtn" class="hidden" style="width:100%; margin-bottom:10px; background:var(--panel); border:1.5px solid var(--line); color:var(--text); padding:12px; text-align:left; line-height:1.5;">
+          📍 Ürün yerlerini sayımdan çıkar<br><span style="font-weight:500; font-size:11px; color:var(--muted);">Her ürün mağazada nerede, depoda nerede — sayım okutmalarının reyonundan. Elle girilenler korunur.</span>
         </button>
       </div>
       <div id="adminSectionTemizle" class="hidden">
@@ -4062,6 +4065,7 @@
   (function(){ var e = { 'Depo -1. Kat': 'Depo', 'Züccaciye 2. Kat': 'Züccaciye', 'Mağaza 1. Kat': 'Mağaza', 'Kuruyemiş ve Dökme Ürünler': 'Kuruyemiş ve Dökme' }; if(!state.reyon) state.reyon = REYON_DEFAULT; if(e[state.reyon]) state.reyon = e[state.reyon]; })();
   var reyonBtn = document.getElementById('reyonBtn'), reyonModalEl = document.getElementById('reyonModal'), reyonBodyEl = document.getElementById('reyonBody');
   var reyonSec = { bolge: '', bolum: '', raf: '' };
+  var reyonGeri = null;   // ürün yeri seçerken: seçilen yer buna verilir, sayımdaki reyon değişmez
   function rafEkOku(){ try { return JSON.parse(localStorage.getItem('mkRafEk') || '{}') || {}; } catch(e){ return {}; } }
   function rafEkYaz(o){ try { localStorage.setItem('mkRafEk', JSON.stringify(o)); } catch(e){} }
   function reyonSonOku(){ try { return JSON.parse(localStorage.getItem('mkReyonSon') || '[]') || []; } catch(e){ return []; } }
@@ -4076,8 +4080,10 @@
   }
   function reyonCiz(){
     var h = '', son = reyonSonOku();
+    if(reyonGeri) son = son.filter(function(r){ return (reyonGeri.taraf === 'd') === /^depo\b/i.test(r); });
+    if(reyonGeri) h += '<div style="font-weight:800; font-size:15px; margin:0 0 10px;">' + (reyonGeri.taraf === 'd' ? '📦 Depoda nerede?' : '🏪 Mağazada nerede?') + '<div class="hint" style="margin:2px 0 0; font-weight:600;">' + escapeHtml(reyonGeri.ad || '') + '</div></div>';
     if(son.length) h += '<div style="font-weight:800; font-size:12px; margin:0 0 6px; color:var(--muted);">SON KULLANILANLAR</div><div>' + son.map(function(r){ return reyonChip('data-reyonson', r, r, r === reyonSecMetin()); }).join('') + '</div>';
-    h += '<div style="font-weight:800; font-size:12px; margin:12px 0 6px; color:var(--muted);">1 · BÖLGE</div><div>' + REYON_BOLGE.map(function(b){ return reyonChip('data-reyonbolge', b[0], b[1] + ' ' + b[0], reyonSec.bolge === b[0]); }).join('') + '</div>';
+    h += '<div style="font-weight:800; font-size:12px; margin:12px 0 6px; color:var(--muted);">1 · BÖLGE</div><div>' + REYON_BOLGE.filter(function(b){ return !reyonGeri || (reyonGeri.taraf === 'd' ? b[0] === 'Depo' : b[0] !== 'Depo'); }).map(function(b){ return reyonChip('data-reyonbolge', b[0], b[1] + ' ' + b[0], reyonSec.bolge === b[0]); }).join('') + '</div>';
     if(reyonSec.bolge){
       h += '<div style="font-weight:800; font-size:12px; margin:12px 0 6px; color:var(--muted);">2 · BÖLÜM</div><div>' + (REYON_BOLUM[reyonSec.bolge] || []).map(function(b){ return reyonChip('data-reyonbolum', b, b, reyonSec.bolum === b); }).join('') + '</div>';
     }
@@ -4086,25 +4092,99 @@
       h += '<div style="font-weight:800; font-size:12px; margin:12px 0 6px; color:var(--muted);">3 · RAF (isteğe bağlı)</div><div>' + reyonChip('data-reyonraf', '', '— raf yok —', !reyonSec.raf) + raflar.map(function(b){ return reyonChip('data-reyonraf', b, b, reyonSec.raf === b); }).join('') + '</div>' +
         '<div style="display:flex; gap:8px; margin-top:6px;"><input type="text" id="reyonYeniRaf" maxlength="40" placeholder="Yeni raf adı (ör. Kuru Meyve)" autocomplete="off" style="flex:1; min-width:0;"><button type="button" id="reyonRafEkle" class="geriBtn" style="margin:0; padding:0 14px;">➕</button></div>';
     }
-    h += '<div class="hint" style="margin-top:14px;">Seçilecek: <b>' + escapeHtml(reyonSecMetin() || '—') + '</b><br>Bölüm değişince mutlaka buradan değiştir — ERP aktarımı ve bölüm kontrolü bölüme göre yapılır.</div>';
+    h += '<div class="hint" style="margin-top:14px;">Seçilecek: <b>' + escapeHtml(reyonSecMetin() || '—') + '</b>' + (reyonGeri ? '' : '<br>Bölüm değişince mutlaka buradan değiştir — ERP aktarımı ve bölüm kontrolü bölüme göre yapılır.') + '</div>' +
+      (reyonGeri && reyonGeri.mevcut ? '<button type="button" id="reyonYerSil" class="geriBtn" style="margin:10px 0 0; color:var(--red);">🗑️ Bu yeri sil</button>' : '');
     reyonBodyEl.innerHTML = h;
     document.getElementById('reyonTamam').disabled = !reyonSec.bolge || (reyonSec.bolge === 'Mağaza' && !reyonSec.bolum);
   }
+  // =====================================================================
+  //  📍 ÜRÜN YERLERİ — mağazada nerede / depoda nerede (sunucuda UrunYeri sayfası; telefonda önbellek)
+  // =====================================================================
+  var yerOn = { harita: null, bk: null, zaman: 0, yuk: false, bekleyen: [] };
+  function yerYukle(cb, zorla){
+    if(yerOn.harita && !zorla && Date.now() - yerOn.zaman < 15 * 60000){ if(cb) cb(); return; }
+    if(cb) yerOn.bekleyen.push(cb);
+    if(yerOn.yuk) return;
+    var auth = currentAuth(); if(!auth || !navigator.onLine){ yerOn.bekleyen.splice(0).forEach(function(f){ f(); }); return; }
+    yerOn.yuk = true;
+    jsonpRequestP(state.serverUrl || DEFAULT_SERVER_URL, { action: 'urun_yeri', ne: 'liste', user: auth.user, pass: auth.pass }, function(err, d){
+      yerOn.yuk = false;
+      if(!err && d && d.status === 'ok'){
+        yerOn.harita = {}; yerOn.bk = {}; yerOn.zaman = Date.now();
+        (d.yerler || []).forEach(function(y){ yerOn.harita[y[0]] = y; if(y[1]) yerOn.bk[y[1]] = y; });
+      }
+      yerOn.bekleyen.splice(0).forEach(function(f){ f(); });
+    }, 60000);
+  }
+  function yerBul(barkod){
+    if(!yerOn.harita) return null;
+    var c = catalogMap.get(barkod), sk = c && c.stockCode;
+    return (sk && yerOn.harita[sk]) || yerOn.harita['B:' + barkod] || yerOn.bk[barkod] || null;
+  }
+  function yerKisa(y){ return String(y || '').replace(/^Mağaza \/ /, '').replace(/^Depo \/ /, '').replace(/^Depo$/, 'Depo'); }
+  function yerKartHtml(barkod, kucuk){
+    var y = yerBul(barkod), yuk = !yerOn.harita;
+    var satir = function(taraf, ik, baslik, deger){
+      return '<button type="button" data-yerduz="' + taraf + '" data-yerbk="' + escapeHtml(barkod) + '" style="display:flex; align-items:center; gap:8px; width:100%; margin:0 0 6px; padding:' + (kucuk ? '7px 10px' : '10px 12px') + '; border-radius:12px; border:1.5px solid var(--line); background:var(--panel2); color:var(--text); text-align:left; font-size:' + (kucuk ? '13px' : '14.5px') + ';">' +
+        '<span style="font-size:' + (kucuk ? '16px' : '19px') + ';">' + ik + '</span><span style="flex:1; min-width:0;"><span style="display:block; font-size:11px; font-weight:800; color:var(--muted); letter-spacing:.03em;">' + baslik + '</span>' +
+        '<b style="font-weight:800;">' + (yuk ? '⏳' : deger ? escapeHtml(yerKisa(deger)) : '<span style="color:var(--muted); font-weight:600;">bilinmiyor — dokun, ekle</span>') + '</b></span><span style="color:var(--accent); font-weight:800;">✏️</span></button>';
+    };
+    return '<div class="yerKart" data-yerkart="' + escapeHtml(barkod) + '" data-kucuk="' + (kucuk ? 1 : 0) + '" style="margin-top:' + (kucuk ? '6px' : '16px') + '; text-align:left;">' +
+      satir('m', '🏪', 'MAĞAZADA', y && y[2]) + satir('d', '📦', 'DEPODA', y && y[3]) +
+      (y && y[4] && !kucuk ? '<div class="hint" style="margin:2px 0 0;">Sayımda başka okutulduğu yerler: ' + escapeHtml(y[4]) + '</div>' : '') + '</div>';
+  }
+  function yerKartlariYenile(){
+    Array.prototype.forEach.call(document.querySelectorAll('[data-yerkart]'), function(el){
+      el.outerHTML = yerKartHtml(el.getAttribute('data-yerkart'), el.getAttribute('data-kucuk') === '1');
+    });
+  }
+  function yerKartlariHazirla(){ if(!yerOn.harita) yerYukle(yerKartlariYenile); }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-yerduz]'); if(!b) return;
+    e.stopPropagation(); e.preventDefault();
+    var bk = b.getAttribute('data-yerbk'), taraf = b.getAttribute('data-yerduz'), c = catalogMap.get(bk) || {}, y = yerBul(bk);
+    var mu = document.getElementById('miniUrun'); if(mu && !mu.classList.contains('hidden')) mu.classList.add('hidden');
+    var auth = currentAuth(); if(!auth){ warnToast('Önce giriş yap'); return; }
+    reyonSecFor(taraf, y ? (taraf === 'd' ? y[3] : y[2]) : '', c.name || bk, function(yer){
+      if(!navigator.onLine){ errorToast('İnternet yok — yer kaydedilemedi'); return; }
+      jsonpRequestP(state.serverUrl || DEFAULT_SERVER_URL, { action: 'urun_yeri', ne: 'ayarla', user: auth.user, pass: auth.pass, stokKodu: c.stockCode || '', barkod: bk, ad: c.name || '', taraf: taraf, yer: yer }, function(err, d){
+        if(err || !d || d.status !== 'ok'){ errorToast('Kaydedilemedi: ' + (err || (d && d.message) || 'hata')); return; }
+        if(!yerOn.harita){ yerOn.harita = {}; yerOn.bk = {}; }
+        yerOn.harita[d.yer[0]] = d.yer; if(d.yer[1]) yerOn.bk[d.yer[1]] = d.yer;
+        successToast(yer ? '📍 ' + yerKisa(yer) : 'Yer silindi');
+        yerKartlariYenile();
+        if(typeof miniCiz === 'function' && !miniEl.classList.contains('hidden')) miniCiz();
+      }, 30000);
+    });
+  }, true);
   function reyonSecMetin(){ return [reyonSec.bolge, reyonSec.bolum, reyonSec.raf].filter(Boolean).join(' / '); }
   function reyonAc(){
+    reyonGeri = null; document.querySelector('#reyonModal [data-reyonkapat]').previousElementSibling.textContent = '📍 Nerede sayıyorsun?';
     var p = reyonParca(state.reyon); reyonSec = { bolge: p[0] || '', bolum: p[1] || '', raf: p.slice(2).join(' / ') };
     if(!REYON_BOLGE.some(function(b){ return b[0] === reyonSec.bolge; })) reyonSec = { bolge: '', bolum: '', raf: '' };
     reyonModalEl.classList.remove('hidden'); reyonCiz();
   }
+  // Ürün yeri seçimi (taraf: 'm' mağaza / 'd' depo)
+  function reyonSecFor(taraf, mevcut, ad, cb){
+    reyonGeri = { taraf: taraf, cb: cb, ad: ad, mevcut: mevcut };
+    document.querySelector('#reyonModal [data-reyonkapat]').previousElementSibling.textContent = taraf === 'd' ? '📦 Depo yeri' : '🏪 Mağaza yeri';
+    var p = reyonParca(mevcut || (taraf === 'd' ? 'Depo' : '')); reyonSec = { bolge: p[0] || '', bolum: p[1] || '', raf: p.slice(2).join(' / ') };
+    if(!REYON_BOLGE.some(function(b){ return b[0] === reyonSec.bolge; })) reyonSec = { bolge: taraf === 'd' ? 'Depo' : '', bolum: '', raf: '' };
+    reyonModalEl.classList.remove('hidden'); reyonCiz();
+  }
   function reyonUygula(metin){
+    if(reyonGeri){ var g = reyonGeri; reyonGeri = null; reyonModalEl.classList.add('hidden');
+      var son0 = reyonSonOku().filter(function(x){ return x !== metin; }); son0.unshift(metin); try { localStorage.setItem('mkReyonSon', JSON.stringify(son0.slice(0, 8))); } catch(e){}
+      g.cb(metin); return; }
     state.reyon = metin; save(); reyonBtnCiz(); reyonModalEl.classList.add('hidden');
     var son = reyonSonOku().filter(function(x){ return x !== metin; }); son.unshift(metin); try { localStorage.setItem('mkReyonSon', JSON.stringify(son.slice(0, 6))); } catch(e){}
     successToast('📍 ' + metin);
   }
   reyonBtn.addEventListener('click', reyonAc);
   reyonModalEl.addEventListener('click', function(e){
-    var t = e.target.closest && e.target.closest('[data-reyonkapat],[data-reyonson],[data-reyonbolge],[data-reyonbolum],[data-reyonraf],#reyonRafEkle,#reyonTamam'); if(!t) return;
-    if(t.hasAttribute('data-reyonkapat')){ reyonModalEl.classList.add('hidden'); return; }
+    var t = e.target.closest && e.target.closest('[data-reyonkapat],[data-reyonson],[data-reyonbolge],[data-reyonbolum],[data-reyonraf],#reyonRafEkle,#reyonTamam,#reyonYerSil'); if(!t) return;
+    if(t.id === 'reyonYerSil' && reyonGeri){ if(!confirm('Bu ürünün ' + (reyonGeri.taraf === 'd' ? 'depo' : 'mağaza') + ' yeri silinsin mi?')) return; var g = reyonGeri; reyonGeri = null; reyonModalEl.classList.add('hidden'); g.cb(''); return; }
+    if(t.hasAttribute('data-reyonkapat')){ reyonModalEl.classList.add('hidden'); reyonGeri = null; return; }
     if(t.hasAttribute('data-reyonson')){ reyonUygula(t.getAttribute('data-reyonson')); return; }
     if(t.hasAttribute('data-reyonbolge')){ var b = t.getAttribute('data-reyonbolge'); if(b !== reyonSec.bolge) reyonSec = { bolge: b, bolum: '', raf: '' }; reyonCiz(); return; }
     if(t.hasAttribute('data-reyonbolum')){ var bl = t.getAttribute('data-reyonbolum'); if(bl !== reyonSec.bolum){ reyonSec.bolum = bl; reyonSec.raf = ''; } reyonCiz(); return; }
@@ -4818,6 +4898,7 @@
         fiyatSatiri +
         kdvHtml +
         stokSatiri +
+        yerKartHtml(r.barcode, false) +
       '</div>' +
     '</div>';
   }
@@ -4834,7 +4915,7 @@
     // Barkod birebir eşleşiyorsa direkt büyük kartı göster (başka barkodların içinde geçmesine bakma)
     if(!priceNameMode && catalogMap.has(raw)){
       var ex = catalogMap.get(raw);
-      priceResultsEl.innerHTML = renderPriceHero({ name: ex.name, barcode: raw, stockCode: ex.stockCode || '', oldStock: ex.oldStock || '', price: ex.price || '', kdv: ex.kdv || '' });
+      priceResultsEl.innerHTML = renderPriceHero({ name: ex.name, barcode: raw, stockCode: ex.stockCode || '', oldStock: ex.oldStock || '', price: ex.price || '', kdv: ex.kdv || '' }); yerKartlariHazirla();
       return;
     }
     var kelimeler = term.split(/\s+/).filter(Boolean);
@@ -4851,7 +4932,7 @@
 
     // Tek sonuç varsa (genelde barkod okutunca) — büyük, ortalanmış, tek bakışta
     // okunan bir kart göster; birden fazla eşleşme varsa (isimle arama) liste kalsın.
-    if(results.length === 1){ priceResultsEl.innerHTML = renderPriceHero(results[0]); return; }
+    if(results.length === 1){ priceResultsEl.innerHTML = renderPriceHero(results[0]); yerKartlariHazirla(); return; }
 
     priceResultsEl.innerHTML = results.map(function(r){
       var fiyatHtml = r.price !== '' && !isNaN(Number(r.price))
@@ -5430,6 +5511,7 @@
   }
   function miniGetir(yenile){
     mini.yuk = true; miniCiz();
+    yerYukle(function(){ if(!miniEl.classList.contains('hidden')) miniCiz(); });
     miniIstek({ ne: 'liste', yenile: yenile ? '1' : '' }, function(err, d){
       mini.yuk = false; mini.hata = err || '';
       if(d){
@@ -5493,6 +5575,10 @@
       return true;
     });
     if(altS === 'sayilan') gor.sort(function(p, q){ return (mini.d[q.b] ? 1 : 0) - (mini.d[p.b] ? 1 : 0); });   // gönderilmeyenler üstte
+    else if(yerOn.harita){   // 📍 mağazadaki yere göre sıralı: personel mağazayı bir uçtan öbür uca bir kez yürür; yeri bilinmeyenler sonda
+      var yerAnah = function(x){ var y = yerBul(x.b); return y && y[2] ? '0' + yerKisa(y[2]) : (y && y[3] ? '1' + yerKisa(y[3]) : '2'); };
+      gor.sort(function(p, q){ var a = yerAnah(p), b = yerAnah(q); return a < b ? -1 : a > b ? 1 : String(p.a).localeCompare(String(q.a), 'tr'); });
+    }
     if(!gor.length) html += '<div class="hint">' + (ara ? 'Aramaya uyan ürün yok.' : altS === 'kalan' ? (l.length ? 'Hepsi sayıldı. 👍' : 'Bugün sayılacak riskli ürün çıkmadı. 👍 Listede olmayan bir ürünü saymak için okut.') : 'Henüz bir ürün saymadın — okutup adedini yaz.') + '</div>';
     html += gor.map(function(x){
       var v = mini.d[x.b] ? mini.d[x.b].m : '';
@@ -5503,6 +5589,7 @@
       var durum = v !== '' ? '<span style="color:var(--amber); font-weight:700;">⏳ gönderilmedi</span>' : x.sayildi ? '<span style="color:var(--green);">gönderildi</span>' : '';
       return '<div class="chSatir" id="mini_' + escapeHtml(x.b) + '"><div class="ust" style="align-items:center;"><span data-miniurun="' + escapeHtml(x.b) + '" style="min-width:0; cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px;">' + escapeHtml(x.a || x.b) + (x.ek ? ' <span style="color:var(--accent); font-size:11.5px; font-weight:800;">➕ listede yoktu</span>' : '') + '</span>' + sag + '</div>' +
         '<div class="alt"><span>' + escapeHtml(x.b) + (x.br ? ' · ' + escapeHtml(x.br) : '') + '</span>' + durum + (x.ek && !x.sayildi && v === '' ? '<button type="button" data-miniekcikar="' + escapeHtml(x.b) + '" class="geriBtn" style="margin:0; padding:2px 8px; font-size:11.5px;">Çıkar</button>' : '') + '</div>' +
+        (function(){ var y = yerBul(x.b); if(!y || !(y[2] || y[3])) return ''; return '<div class="alt"><span style="color:var(--accent); font-weight:700;">' + (y[2] ? '🏪 ' + escapeHtml(yerKisa(y[2])) : '') + (y[2] && y[3] ? ' · ' : '') + (y[3] ? '📦 ' + escapeHtml(yerKisa(y[3])) : '') + '</span></div>'; })() +
         (altS === 'kalan' && x.neden && x.neden.length ? '<div class="alt"><span style="color:var(--amber); font-weight:700;">' + x.neden.map(escapeHtml).join(' · ') + '</span></div>' : '') + '</div>';
     }).join('');
     var odak = document.activeElement && document.activeElement.getAttribute && (document.activeElement.getAttribute('data-minim') || document.activeElement.id);
@@ -5680,6 +5767,7 @@
     document.getElementById('miniUrunUst').innerHTML = '<div class="sheetTitle">' + escapeHtml(x.a || c.name || b) + '</div>' +
       '<div class="barcodeDisplay">' + formatBarcodeColored(b) + '</div>' +
       (x.neden && x.neden.length ? '<div class="hint" style="margin:4px 0; color:var(--amber); font-weight:700;">Listeye girme sebebi: ' + x.neden.map(escapeHtml).join(' · ') + '</div>' : '') +
+      yerKartHtml(b, true) +
       (canSeeStokHrk() ? '<button type="button" id="miniUrunHrk" class="btn-main" style="margin:8px 0 0;">📦 Stok hareketlerini aç</button>' : '');
     var g = document.getElementById('miniUrunGovde');
     document.getElementById('miniUrun').classList.remove('hidden');
@@ -8960,6 +9048,7 @@
         canKullanici = hasPerm('kullanici_yonetimi'), canAyarlar = hasPerm('ayarlar'),
         canCanliDurum = hasPerm('canli_durum'), canDuzelt = hasPerm('duzelt');
     document.getElementById('adminSectionRapor').classList.toggle('hidden', !canRapor);
+    document.getElementById('adminYerBtn').classList.toggle('hidden', !(state.currentUser && state.currentUser.role === 'yonetici'));
     document.getElementById('adminSectionTemizle').classList.toggle('hidden', !canTemizle);
     document.getElementById('adminSectionKullanici').classList.toggle('hidden', !canKullanici);
     document.getElementById('adminSectionAyarlar').classList.toggle('hidden', !canAyarlar);
@@ -9665,6 +9754,31 @@
 
 
   // ---------- SON STOK SAYIMINI CSV OLARAK İNDİRME ----------
+  // 📍 Ürün yerlerini sayım okutmalarından çıkar: önce özet gösterilir, onaylanınca yazılır
+  document.getElementById('adminYerBtn').addEventListener('click', function(){
+    var btn = this, auth = currentAuth(); if(!auth) return;
+    if(!navigator.onLine){ errorToast('İnternet yok'); return; }
+    btn.disabled = true; adminResultEl.textContent = '⏳ Sayım okutmaları inceleniyor…';
+    var istek = function(ne, cb){ jsonpRequestP(state.serverUrl || DEFAULT_SERVER_URL, { action: 'urun_yeri', ne: ne, user: auth.user, pass: auth.pass }, cb, 120000); };
+    istek('onizle', function(err, d){
+      if(err || !d || d.status !== 'ok'){ btn.disabled = false; adminResultEl.textContent = '❌ ' + (err || (d && d.message) || 'hata'); return; }
+      var o = d.ozet, m = '📍 Sayımdan bulunan ürün yerleri\n\n' +
+        'Yeri bulunan ürün: ' + o.urun + '\n' +
+        '  • hem mağazada hem depoda: ' + o.ikisi + '\n  • yalnız mağazada: ' + o.sadeceMagaza + '\n  • yalnız depoda: ' + o.sadeceDepo + '\n' +
+        'Birden çok yerde okutulan: ' + o.cokYer + ' (en çok okutulan yer ana yer olur, diğerleri "başka yerler"de görünür)\n' +
+        'Yeni: ' + o.yeni + ' · değişen: ' + o.degisen + ' · elle girilmiş, korunacak: ' + o.elleKorunan + '\n\n' +
+        (d.ornek && d.ornek.length ? 'Örnek (birden çok yerde):\n' + d.ornek.slice(0, 6).map(function(x){ return '- ' + x[0] + ': ' + (x[1] || '—') + ' | ' + (x[2] || '—') + ' | +' + x[3]; }).join('\n') + '\n\n' : '') +
+        'Kaydedilsin mi?';
+      if(!confirm(m)){ btn.disabled = false; adminResultEl.textContent = 'Vazgeçildi.'; return; }
+      adminResultEl.textContent = '⏳ Kaydediliyor…';
+      istek('uygula', function(err2, d2){
+        btn.disabled = false;
+        if(err2 || !d2 || d2.status !== 'ok'){ adminResultEl.textContent = '❌ ' + (err2 || (d2 && d2.message) || 'hata'); return; }
+        adminResultEl.textContent = '✅ ' + d2.toplam + ' ürünün yeri kaydedildi. Fiyat & Stok Sorgula\'da ve Mini Sayım\'da görünür.';
+        yerYukle(null, true);
+      });
+    });
+  });
   document.getElementById('adminExportBtn').addEventListener('click', function(){
     var auth = currentAuth();
     if(!auth){ warnToast('Önce giriş yap'); return; }
