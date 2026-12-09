@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 327</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 328</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -4074,12 +4074,13 @@
   // Her yeni okutma o an seçili reyonla kaydedilir: "Mağaza / Atıştırmalık / Çikolata".
   // Bölge ve bölüm SABİT listeden seçilir (bütün telefonlarda aynı yazılsın; sayım bölümleri ve ERP aktarımı
   // bölüme göre gruplar). Raf serbest: listeden seç ya da yeni yaz. Depo bölgesi "Depo" ile başlar (ERP aktarımı bunu depo sayar).
-  var REYON_BOLGE = [['Depo', '📦'], ['Mağaza', '🏪'], ['Züccaciye', '🍽️'], ['Kuruyemiş ve Dökme', '🥜']];
+  var REYON_BOLGE = [['Depo', '📦'], ['Mağaza', '🏪'], ['Züccaciye', '🍽️'], ['Kuruyemiş ve Dökme', '🥜'], ['İade', '↩️']];
   var REYON_BOLUM = {
     'Mağaza': ['Gıda', 'Atıştırmalık', 'İçecek', 'Kahvaltılık', 'Süt ve Şarküteri', 'Temizlik', 'Kozmetik ve Kişisel Bakım', 'Kırtasiye', 'Bebek', 'Ev ve Mutfak', 'Diğer'],
     'Depo': ['Gıda', 'Atıştırmalık', 'İçecek', 'Kahvaltılık', 'Süt ve Şarküteri', 'Temizlik', 'Kozmetik ve Kişisel Bakım', 'Kırtasiye', 'Bebek', 'Ev ve Mutfak', 'Züccaciye', 'Diğer'],
     'Züccaciye': ['Cam ve Porselen', 'Tencere ve Tava', 'Plastik', 'Elektrikli', 'Diğer'],
-    'Kuruyemiş ve Dökme': ['Kuruyemiş', 'Dökme Bakliyat', 'Baharat', 'Lokum ve Şekerleme', 'Diğer']
+    'Kuruyemiş ve Dökme': ['Kuruyemiş', 'Dökme Bakliyat', 'Baharat', 'Lokum ve Şekerleme', 'Diğer'],
+    'İade': ['Tedarikçiye iade', 'Müşteri iadesi', 'Bozuk / SKT geçmiş', 'Diğer']
   };
   var REYON_RAF = {
     'Gıda': ['Bakliyat', 'Makarna', 'Un ve Şeker', 'Yağ', 'Konserve', 'Salça ve Sos', 'Baharat', 'Çay ve Kahve'],
@@ -4112,10 +4113,10 @@
   }
   function reyonCiz(){
     var h = '', son = reyonSonOku();
-    if(reyonGeri) son = son.filter(function(r){ return (reyonGeri.taraf === 'd') === /^depo\b/i.test(r); });
+    if(reyonGeri) son = son.filter(function(r){ return (reyonGeri.taraf === 'd') === /^(Depo|İade)(\s|\/|$)/.test(r); });
     if(reyonGeri) h += '<div style="font-weight:800; font-size:15px; margin:0 0 10px;">' + (reyonGeri.taraf === 'd' ? '📦 Depoda nerede?' : '🏪 Mağazada nerede?') + '<div class="hint" style="margin:2px 0 0; font-weight:600;">' + escapeHtml(reyonGeri.ad || '') + '</div></div>';
     if(son.length) h += '<div style="font-weight:800; font-size:12px; margin:0 0 6px; color:var(--muted);">SON KULLANILANLAR</div><div>' + son.map(function(r){ return reyonChip('data-reyonson', r, r, r === reyonSecMetin()); }).join('') + '</div>';
-    h += '<div style="font-weight:800; font-size:12px; margin:12px 0 6px; color:var(--muted);">1 · BÖLGE</div><div>' + REYON_BOLGE.filter(function(b){ return !reyonGeri || (reyonGeri.taraf === 'd' ? b[0] === 'Depo' : b[0] !== 'Depo'); }).map(function(b){ return reyonChip('data-reyonbolge', b[0], b[1] + ' ' + b[0], reyonSec.bolge === b[0]); }).join('') + '</div>';
+    h += '<div style="font-weight:800; font-size:12px; margin:12px 0 6px; color:var(--muted);">1 · BÖLGE</div><div>' + REYON_BOLGE.filter(function(b){ return !reyonGeri || (reyonGeri.taraf === 'd') === (b[0] === 'Depo' || b[0] === 'İade'); }).map(function(b){ return reyonChip('data-reyonbolge', b[0], b[1] + ' ' + b[0], reyonSec.bolge === b[0]); }).join('') + '</div>';
     if(reyonSec.bolge){
       h += '<div style="font-weight:800; font-size:12px; margin:12px 0 6px; color:var(--muted);">2 · BÖLÜM</div><div>' + (REYON_BOLUM[reyonSec.bolge] || []).map(function(b){ return reyonChip('data-reyonbolum', b, b, reyonSec.bolum === b); }).join('') + '</div>';
     }
@@ -4153,7 +4154,7 @@
     var c = catalogMap.get(barkod), sk = c && c.stockCode;
     return (sk && yerOn.harita[sk]) || yerOn.harita['B:' + barkod] || yerOn.bk[barkod] || null;
   }
-  function yerKisa(y){ y = String(y || '').replace(/^Mağaza \/ /, '').replace(/^Depo \/ /, ''); var m = /^(.*?)\s*\[([DM]-\d+)\]$/.exec(y); return m ? m[2] + ' · ' + m[1] : y; }
+  function yerKisa(y){ y = String(y || '').replace(/^Mağaza \/ /, '').replace(/^Depo \/ /, ''); var m = /^(.*?)\s*\[([DMZKI]-\d+)\]$/.exec(y); return m ? m[2] + ' · ' + m[1] : y; }
   function yerKartHtml(barkod, kucuk){
     var y = yerBul(barkod), yuk = !yerOn.harita;
     var satir = function(taraf, ik, baslik, deger){
@@ -4197,10 +4198,10 @@
     reyonModalEl.classList.remove('hidden'); reyonCiz();
   }
   // Ürün yeri seçimi (taraf: 'm' mağaza / 'd' depo)
-  function reyonSecFor(taraf, mevcut, ad, cb){
+  function reyonSecFor(taraf, mevcut, ad, cb, baslangic){
     reyonGeri = { taraf: taraf, cb: cb, ad: ad, mevcut: mevcut };
     document.querySelector('#reyonModal [data-reyonkapat]').previousElementSibling.textContent = taraf === 'd' ? '📦 Depo yeri' : '🏪 Mağaza yeri';
-    var p = reyonParca(mevcut || (taraf === 'd' ? 'Depo' : '')); reyonSec = { bolge: p[0] || '', bolum: p[1] || '', raf: p.slice(2).join(' / ') };
+    var p = reyonParca(String(mevcut || baslangic || (taraf === 'd' ? 'Depo' : '')).replace(/\s*\[[DMZKI]-\d+\]$/, '')); reyonSec = { bolge: p[0] || '', bolum: p[1] || '', raf: p.slice(2).join(' / ') };
     if(!REYON_BOLGE.some(function(b){ return b[0] === reyonSec.bolge; })) reyonSec = { bolge: taraf === 'd' ? 'Depo' : '', bolum: '', raf: '' };
     reyonModalEl.classList.remove('hidden'); reyonCiz();
   }
@@ -5901,8 +5902,11 @@
   //  Adet tutulmaz, ürünün ADRESİ tutulur: başka rafa okutulunca eski raftan kendiliğinden çıkar;
   //  raf kontrolünde "burada yok" denen ürün raftan düşer. Depoda çekmeyen yerde okutmalar telefonda bekler, sonra gönderilir.
   // =====================================================================
-  function rafKoduMu(v){ return /^RAF-?[DM]-?\d{1,4}$/i.test(String(v || '').trim()); }
-  function rafKodu(v){ var m = /^RAF-?([DM])-?(\d{1,4})$/i.exec(String(v || '').trim()); return m ? m[1].toUpperCase() + '-' + ('00' + Number(m[2])).slice(-3) : ''; }
+  // Raf kodu: ilk harf alan — D depo, M mağaza, Z züccaciye, K kırtasiye, I iade; etikette "RAF-D001"
+  var RAF_ALANLAR = [['D', 'd', 'Depo', '📦', 'Depo'], ['M', 'm', 'Mağaza', '🏪', 'Mağaza'], ['Z', 'm', 'Züccaciye', '🍽️', 'Züccaciye'], ['K', 'm', 'Kırtasiye', '✏️', 'Mağaza / Kırtasiye'], ['I', 'd', 'İade', '↩️', 'İade']];
+  function rafAlan(kod){ var h = String(kod || '').charAt(0).toUpperCase(); return RAF_ALANLAR.filter(function(a){ return a[0] === h; })[0] || RAF_ALANLAR[0]; }
+  function rafKoduMu(v){ return /^RAF-?[DMZKI]-?\d{1,4}$/i.test(String(v || '').trim()); }
+  function rafKodu(v){ var m = /^RAF-?([DMZKI])-?(\d{1,4})$/i.exec(String(v || '').trim()); return m ? m[1].toUpperCase() + '-' + ('00' + Number(m[2])).slice(-3) : ''; }
   var rafS = { sekme: 'yerlestir', raflar: null, yetki: false, aktif: null, okunan: [], kontrol: null, cikar: {}, secili: {}, ara: '', yuk: false, hata: '' };
   var rafEl = document.getElementById('rafScreen'), rafBodyEl = document.getElementById('rafBody');
   function rafIstek(param, bitti, sure){
@@ -6074,7 +6078,8 @@
       }
     } else {
       var L = (rafS.raflar || []).slice().sort(function(a, b){ return a[0] < b[0] ? -1 : 1; });
-      if(rafS.yetki) h += '<div style="display:flex; gap:8px; margin:0 0 10px;"><button type="button" class="btn-main" data-rafekle="d" style="margin:0; flex:1;">➕ Depo rafı</button><button type="button" class="btn-main" data-rafekle="m" style="margin:0; flex:1;">➕ Mağaza rafı</button></div>';
+      if(rafS.yetki) h += '<div style="font-weight:800; font-size:12px; color:var(--muted); margin:0 0 6px;">➕ RAF EKLE — ALAN SEÇ</div><div style="display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin:0 0 12px;">' +
+        RAF_ALANLAR.map(function(a){ return '<button type="button" data-rafekle="' + a[0] + '" style="margin:0; padding:9px 2px; border-radius:12px; border:1.5px solid var(--accent); background:var(--panel2); color:var(--text); font-weight:800; font-size:12px; line-height:1.25;">' + a[3] + '<br>' + a[2] + '<br><span style="font-family:var(--mono); color:var(--accent);">' + a[0] + '-001</span></button>'; }).join('') + '</div>';
       h += '<input type="text" id="rafAra" placeholder="🔍 Raf kodu ya da adı" autocomplete="off" value="' + escapeHtml(rafS.ara) + '" style="margin-bottom:8px;">';
       var q = normTr(rafS.ara.trim()); if(q) L = L.filter(function(r){ return normTr(r[0] + ' ' + r[2]).indexOf(q) !== -1; });
       var nSec = Object.keys(rafS.secili).length;
@@ -6106,8 +6111,8 @@
     if(!l.length) return;
     var zebra = tur === 'zebra';
     var et = function(r){
-      var ad = yerKisa(r[2]).replace(/^[DM]-\d+ · /, '');
-      return '<div class="et"><div class="ust"><span class="kod">' + escapeHtml(r[0]) + '</span><span class="tr">' + (r[1] === 'd' ? 'DEPO' : 'MAĞAZA') + '</span></div><div class="ad">' + escapeHtml(ad) + '</div><div class="bk">' + bkSvg('RAF-' + r[0].replace('-', '')) + '</div><div class="alt">RAF-' + escapeHtml(r[0].replace('-', '')) + ' · KRT Saha</div></div>';
+      var ad = yerKisa(r[2]).replace(/^[DMZKI]-\d+ · /, '').replace(/^(Züccaciye|İade) \/ /, '');
+      return '<div class="et"><div class="ust"><span class="kod">' + escapeHtml(r[0]) + '</span><span class="tr">' + escapeHtml(rafAlan(r[0])[2].toLocaleUpperCase('tr-TR')) + '</span></div><div class="ad">' + escapeHtml(ad) + '</div><div class="bk">' + bkSvg('RAF-' + r[0].replace('-', '')) + '</div><div class="alt">RAF-' + escapeHtml(r[0].replace('-', '')) + ' · KRT Saha</div></div>';
     };
     var css = '*{box-sizing:border-box;margin:0;padding:0;} body{font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff;}' +
       '.et{display:flex;flex-direction:column;justify-content:space-between;padding:2mm 3mm;overflow:hidden;}' +
@@ -6147,18 +6152,18 @@
       return;
     }
     if(t.hasAttribute('data-rafekle')){
-      var tr = t.getAttribute('data-rafekle');
-      reyonSecFor(tr, '', tr === 'd' ? 'Yeni depo rafı — bölümünü seç' : 'Yeni mağaza rafı — bölümünü seç', function(ad){
+      var al = rafAlan(t.getAttribute('data-rafekle')), tr = al[1];
+      reyonSecFor(tr, '', 'Yeni ' + al[2] + ' rafı (' + al[0] + '-…) — bölümünü seç', function(ad){
         if(!ad) return;
-        var n = prompt('Bu bölüme kaç raf eklensin?\n(1 yazarsan tek raf: "' + yerKisa(ad) + '"; 5 yazarsan Raf 1…Raf 5)', '1'); if(n === null) return;
+        var n = prompt(al[2] + ' — bu bölüme kaç raf eklensin?\n1 yazarsan tek raf ("' + yerKisa(ad) + '"), 5 yazarsan Raf 1…Raf 5.\nKodlar sırayla verilir: ' + al[0] + '-001, ' + al[0] + '-002…', '1'); if(n === null) return;
         n = Math.max(1, Math.min(60, parseInt(n, 10) || 1));
-        rafIstek({ ne: 'raf_ekle', taraf: tr, ad: ad, sayi: String(n) }, function(err, d){
+        rafIstek({ ne: 'raf_ekle', taraf: tr, on: al[0], ad: ad, sayi: String(n) }, function(err, d){
           if(err){ errorToast(err); return; }
           (d.raflar || []).forEach(function(r){ rafS.raflar = (rafS.raflar || []).concat([r]); rafS.secili[r[0]] = 1; });
           try { localStorage.setItem('mkRaflar', JSON.stringify({ r: rafS.raflar, y: rafS.yetki })); } catch(e2){}
           successToast('➕ ' + (d.raflar || []).length + ' raf eklendi — etiketleri yazdırabilirsin'); rafCiz();
         });
-      });
+      }, al[4]);
       return;
     }
     if(t.hasAttribute('data-rafduzenle')){
