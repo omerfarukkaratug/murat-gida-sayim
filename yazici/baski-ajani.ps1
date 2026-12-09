@@ -23,8 +23,58 @@ $Sumatra       = Join-Path $Klasor "SumatraPDF.exe"
 $IsKlasoru     = Join-Path $Klasor "is"
 $Profil        = Join-Path $Klasor "tarayici-profil"
 $BeklemeSn     = 3      # iki sorgu arasi bekleme
-$AjanSurum     = "171"  # sunucuya bildirilir; uygulama eski programi uyarir
+$AjanSurum     = "172"  # sunucuya bildirilir; uygulama eski programi uyarir
 Add-Type -AssemblyName System.Drawing   # Zebra etiketi goruntu olarak basilir
+# Raf etiketi (rulo): Zebra'ya surucuyu atlayarak DOGRUDAN EPL komutuyla basilir. Kagit genisligi / boyu / "surekli kagit"
+# her iste komutla soylenir; Windows'taki surucu ayarina (urun etiketinin olcusune) dokunulmaz.
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System; using System.IO; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices;
+public class MkHamYazici {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public class DOCINFO { public string pDocName; public string pOutputFile; public string pDataType; }
+  [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool OpenPrinter(string ad, out IntPtr h, IntPtr d);
+  [DllImport("winspool.drv", SetLastError = true)] static extern bool ClosePrinter(IntPtr h);
+  [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] static extern int StartDocPrinter(IntPtr h, int seviye, [In] DOCINFO di);
+  [DllImport("winspool.drv", SetLastError = true)] static extern bool EndDocPrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError = true)] static extern bool StartPagePrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError = true)] static extern bool EndPagePrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError = true)] static extern bool WritePrinter(IntPtr h, byte[] b, int n, out int yazilan);
+  public static void Gonder(string yazici, byte[] veri) {
+    IntPtr h; if (!OpenPrinter(yazici, out h, IntPtr.Zero)) throw new Exception("Yazici acilamadi (" + Marshal.GetLastWin32Error() + ")");
+    try {
+      DOCINFO di = new DOCINFO(); di.pDocName = "MK Raf Etiketi"; di.pDataType = "RAW";
+      if (StartDocPrinter(h, 1, di) == 0) throw new Exception("Yazici isi baslatmadi (" + Marshal.GetLastWin32Error() + ")");
+      try { StartPagePrinter(h); int y; if (!WritePrinter(h, veri, veri.Length, out y)) throw new Exception("Yaziciya yazilamadi (" + Marshal.GetLastWin32Error() + ")"); EndPagePrinter(h); }
+      finally { EndDocPrinter(h); }
+    } finally { ClosePrinter(h); }
+  }
+  // Goruntudeki etiketleri (alt alta, wDot x hDot nokta; bos yer kirmizi) EPL2 grafik komutuna cevirir. surekli: aralik yok (rulo)
+  public static byte[] Epl(string png, int wDot, int hDot, bool surekli, out int adet) {
+    using (Bitmap bmp = new Bitmap(png)) {
+      adet = 0;
+      while ((adet + 1) * hDot <= bmp.Height) { Color c = bmp.GetPixel(2, adet * hDot + hDot / 2); if (c.R > 200 && c.G < 80 && c.B < 80) break; adet++; }
+      BitmapData bd = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+      int stride = bd.Stride; byte[] px = new byte[stride * bmp.Height]; Marshal.Copy(bd.Scan0, px, 0, px.Length); bmp.UnlockBits(bd);
+      int bpr = (wDot + 7) / 8; MemoryStream ms = new MemoryStream();
+      for (int e = 0; e < adet; e++) {
+        byte[] bas = System.Text.Encoding.ASCII.GetBytes("\r\nN\r\nq" + wDot + "\r\nQ" + hDot + "," + (surekli ? "0" : "24") + "\r\nZT\r\nGW0,0," + bpr + "," + hDot + ",");
+        ms.Write(bas, 0, bas.Length);
+        byte[] v = new byte[bpr * hDot];
+        for (int y = 0; y < hDot; y++) {
+          int sy = e * hDot + y;
+          for (int x = 0; x < bpr * 8; x++) {
+            bool siyah = false;
+            if (x < wDot && x < bmp.Width) { int i = sy * stride + x * 4; int g = (px[i] * 114 + px[i + 1] * 587 + px[i + 2] * 299) / 1000; siyah = g < 150; }
+            if (!siyah) v[y * bpr + x / 8] |= (byte)(0x80 >> (x % 8));   // EPL GW: 1 = beyaz, 0 = nokta
+          }
+        }
+        ms.Write(v, 0, v.Length);
+        byte[] son = System.Text.Encoding.ASCII.GetBytes("\r\nP1\r\n"); ms.Write(son, 0, son.Length);
+      }
+      return ms.ToArray();
+    }
+  }
+}
+"@
 $ZebraParcaBoy = 40     # bir goruntudeki en fazla etiket (etiket.html PARCA_BOY ile ayni olmali)
 # Uygulamada GORUNMEYECEK yazicilar (sanal yazicilar)
 $YaziciHaric   = 'PDF|XPS|OneNote|Fax|Send To'
@@ -388,7 +438,14 @@ function Zebra-Is($is, $id, $yazici) {
             if ($k.status -ne "ok") { Yaz-Log "Is basilmadi: sayfa hata bildirdi ya da is iptal edildi."; return }
         }
         }
-        try { $n = [int](Zebra-Bas $png $yazici $w $h) }
+        try {
+            if ($is.ayar -and $is.ayar.zebra -and [string]$is.ayar.zebra.ham -eq "epl") {
+                # Raf etiketi: dogrudan EPL (surucunun kagit ayarindan bagimsiz; rulo = surekli kagit)
+                $adetE = 0; $epl = [MkHamYazici]::Epl($png, [int]($w * 8), [int]($h * 8), [bool]$is.ayar.zebra.surekli, [ref]$adetE)
+                if ($adetE -gt 0) { [MkHamYazici]::Gonder($yazici, $epl) }
+                $n = [int]$adetE
+            } else { $n = [int](Zebra-Bas $png $yazici $w $h) }
+        }
         catch { Bitti $id "hata" ("Yazici isi kabul etmedi: " + $_.Exception.Message); Yaz-Log "HATA: Zebra baski: $($_.Exception.Message)"; return }
         $toplam += $n
         if ($n -lt $ZebraParcaBoy) { break }

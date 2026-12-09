@@ -4328,7 +4328,9 @@ function urunYeri(p, callback) {
     // Zebra (rulo 58x32 / 58x40): ürün etiketindeki Zebra yolunun aynısı — baskı programı her etiketi 203 dpi görüntü olarak basar.
     // A4: PDF olarak.
     var bicimR = tur === 'a4' ? 'a4' : 'zebra';
-    var ayarR = tur === 'a4' ? { bicim: 'a4' } : { bicim: 'zebra', zebra: { w: 58, h: tur === 'rulo' ? 32 : 40 } };
+    // ham: 'epl' → baskı programı (sürüm 172+) Zebra'ya sürücüyü atlayarak doğrudan EPL ile basar: kâğıt eni/boyu ve
+    // "sürekli kâğıt" komutla gider, Windows'taki sürücü ayarı (ürün etiketinin ölçüsü) değişmeden kalır.
+    var ayarR = tur === 'a4' ? { bicim: 'a4' } : { bicim: 'zebra', zebra: { w: 58, h: tur === 'rulo' ? 32 : 40, ham: 'epl', surekli: tur === 'rulo' } };
     var veriR = JSON.stringify({ liste: [], ayar: ayarR, raf: { e: et, tur: tur } });
     var bsh = baskiSayfa(BASKI_IS_SEKME, BASKI_IS_BASLIK);
     bsh.getRange(bsh.getLastRow() + 1, 1, 1, 10).setNumberFormat('@').setValues([[isId, z, ben.substring(0, 60), yz.kimlik, bicimR, String(et.length), yz.mod === 'manuel' ? 'onay_bekliyor' : 'bekliyor', '', z, veriR]]);
