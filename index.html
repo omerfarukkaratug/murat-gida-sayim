@@ -6098,7 +6098,7 @@
           (B.yuk ? '<div class="hint">⏳ Yazıcılar alınıyor…</div>' : B.hata ? '<div class="hint" style="color:var(--red);">❌ ' + escapeHtml(B.hata) + '</div>' :
             (B.yazicilar.length ? B.yazicilar.map(function(y){ return '<button type="button" data-rafbasyz="' + escapeHtml(y[0]) + '" class="geriBtn" style="margin:0 0 6px; width:100%; justify-content:space-between;"><span>' + (y[3] ? '🟢 ' : '⚪ ') + escapeHtml(y[1]) + (y[2] ? ' <span class="hint" style="margin:0;">· ' + escapeHtml(y[2]) + '</span>' : '') + '</span><span style="color:var(--accent); font-weight:800;">Gönder ›</span></button>'; }).join('')
               : '<div class="hint">Baskı programına bağlı yazıcı yok.</div>')) +
-          '<button type="button" data-rafbascihaz="1" class="geriBtn" style="margin:6px 0 0; width:100%; justify-content:center;">📄 Bu cihazda aç (bilgisayarda Chrome\'dan yazdırmak için)</button>' +
+          '<button type="button" data-rafbascihaz="1" class="geriBtn" style="margin:6px 0 0; width:100%; justify-content:center;">📄 Bu cihazda aç</button>' +
           '<div class="hint" style="margin:8px 0 0;">Zebra için: yazıcıyı <b>Etiket → Yazıcılar</b>\'da görünür yap; sürücüde kâğıt <b>58 mm, sürekli (continuous)</b> olmalı.</div></div>';
       }
       var F = rafS.form;
