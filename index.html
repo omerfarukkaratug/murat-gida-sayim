@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 329</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 330</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -5924,7 +5924,7 @@
     try { var y = JSON.parse(localStorage.getItem('mkRaflar') || 'null'); if(y && !rafS.raflar){ rafS.raflar = y.r; rafS.yetki = !!y.y; } } catch(e){}
     rafIstek({ ne: 'raflar' }, function(err, d){
       if(!err){ rafS.raflar = d.raflar; rafS.yetki = !!d.yetki; try { localStorage.setItem('mkRaflar', JSON.stringify({ r: d.raflar, y: d.yetki })); } catch(e){} }
-      else rafS.hata = rafS.raflar ? '' : err;
+      else { rafS.hata = rafS.raflar ? '' : err + ' — sunucu güncel değilse sunucuda "krtsaha guncelle" çalıştır'; if(!rafS.raflar) rafS.raflar = []; }
       if(cb) cb();
     });
   }
@@ -6108,7 +6108,7 @@
       h += '<div style="display:flex; gap:8px; margin:0 0 8px;"><button type="button" class="geriBtn" data-rafhepsisec="1" style="margin:0; flex:1; justify-content:center;">☑ Görünenleri seç</button>' +
         '<button type="button" class="geriBtn" data-rafyazdir="a4" style="margin:0; flex:1; justify-content:center;"' + (nSec ? '' : ' disabled') + '>🖨️ A4 (' + nSec + ')</button>' +
         '<button type="button" class="geriBtn" data-rafyazdir="zebra" style="margin:0; flex:1; justify-content:center;"' + (nSec ? '' : ' disabled') + '>🏷️ 58×40</button></div>' +
-        '<label style="display:flex; align-items:center; gap:8px; margin:0 0 10px; text-transform:none; letter-spacing:0; font-size:13px; color:var(--text);"><input type="checkbox" id="rafKatEtiket"' + (rafS.katEtiket ? ' checked' : '') + ' style="width:20px; height:20px;"> Her <b>kata</b> ayrı etiket bas (kat etiketi okutulunca kat kendiliğinden seçilir)</label>';
+        '<label style="display:flex; align-items:center; gap:8px; margin:0 0 10px; text-transform:none; letter-spacing:0; font-size:13px; color:var(--text);"><input type="checkbox" id="rafKatEtiket"' + (rafS.katEtiket ? ' checked' : '') + ' style="width:20px; height:20px; flex:none;"><span>Her <b>kata</b> ayrı etiket bas (kat etiketi okutulunca kat kendiliğinden seçilir)</span></label>';
       h += L.length ? L.map(function(r){
         var sec = !!rafS.secili[r[0]];
         return '<div class="chSatir" style="padding:8px 12px;"><div class="ust" style="align-items:center; gap:8px;"><label style="display:flex; align-items:center; gap:8px; margin:0; min-width:0; flex:1; text-transform:none; letter-spacing:0; color:var(--text); font-size:14px;"><input type="checkbox" data-rafsecim="' + escapeHtml(r[0]) + '"' + (sec ? ' checked' : '') + ' style="width:20px; height:20px; flex:none;"><span style="min-width:0;"><b>' + escapeHtml(r[0]) + '</b> · ' + escapeHtml(yerKisa(r[2])) + '<br><span class="hint" style="margin:0;">' + escapeHtml(r[5] || 'Raf') + ' · ' + (Number(r[4]) || 1) + ' kat · ' + r[3] + ' ürün' + (r[7] ? ' · ' + escapeHtml(r[7]) : '') + '</span></span></label>' +
@@ -6121,6 +6121,7 @@
     if(odak === 'rafAra'){ var el = document.getElementById('rafAra'); if(el){ el.focus(); try { el.setSelectionRange(imlec, imlec); } catch(e){} } }
   }
   function rafAc(){
+    if(state.currentUser && (state.currentUser.role === 'yonetici' || hasPerm('rapor') || hasPerm('ayarlar'))) rafS.yetki = true;
     rafEl.classList.remove('hidden'); rafS.hata = ''; rafCiz();
     yerYukle(function(){ rafCiz(); }, true);
     rafListeYukle(function(){ rafCiz(); });
