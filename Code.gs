@@ -4186,8 +4186,8 @@ function urunYeri(p, callback) {
         if (u.digerY.length) { st.cokYer++; if (ornek.length < 25) ornek.push([u.ad, u.mY, u.dY, u.digerY.join(' · ')]); }
         var yeniM = u.mY, yeniD = u.dY, mk = 'sayım', dk = 'sayım', mt = zaman, dt = zaman;
         if (e) {   // elle girilen korunur
-          if (/^elle/.test(e.mk)) { yeniM = e.m; mk = e.mk; mt = e.mt; st.elleKorunan++; }
-          if (/^elle/.test(e.dk)) { yeniD = e.d; dk = e.dk; dt = e.dt; }
+          if (/^(elle|raf)/.test(e.mk)) { yeniM = e.m; mk = e.mk; mt = e.mt; st.elleKorunan++; }
+          if (/^(elle|raf)/.test(e.dk)) { yeniD = e.d; dk = e.dk; dt = e.dt; }
           if (yeniM === e.m && yeniD === e.d) { if (!yeniM && !yeniD) return; yazilacak.push([k, u.b || e.b, u.ad || e.ad, e.m, e.mk, e.mt, e.d, e.dk, e.dt, u.digerY.join(' · ')]); return; }
           st.degisen++;
         } else st.yeni++;
@@ -4216,6 +4216,92 @@ function urunYeri(p, callback) {
       hedef.setNumberFormat('@').setValues([satir]);
       return outJson({ status: 'ok', yer: [k, satir[1], satir[3], satir[6], satir[9]] }, callback);
     } finally { kl.releaseLock(); }
+  }
+  // ---------------- RAFLAR: yapışkanlı raf etiketi (Code128 "RAF-D003"), ürünler rafa okutularak yerleştirilir ----------------
+  var rafYetki = yon || auth.permissions.indexOf('rapor') !== -1 || auth.permissions.indexOf('ayarlar') !== -1;
+  var rafSh = function () {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('Raflar');
+    if (!sh) { sh = ss.insertSheet('Raflar'); sh.getRange(1, 1, 1, 6).setValues([['Kod', 'Taraf', 'Ad', 'Oluşturan', 'Tarih', 'Durum']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+    return sh;
+  };
+  var rafOku = function () {
+    var sh = rafSh(), n = sh.getLastRow() - 1; if (n < 1) return [];
+    return sh.getRange(2, 1, n, 6).getValues().map(function (r, i) { return { kod: String(r[0]), taraf: String(r[1]), ad: String(r[2]), satir: i + 2, durum: String(r[5] || '') }; }).filter(function (r) { return r.kod && r.durum !== 'silindi'; });
+  };
+  var rafYer = function (r) { return r.ad + ' [' + r.kod + ']'; };
+  var rafEk = function (yer) { var m = /\[([DM]-\d+)\]\s*$/.exec(String(yer || '')); return m ? m[1] : ''; };
+  if (ne === 'raflar') {
+    var mv0 = urunYeriOku(), say = {};
+    Object.keys(mv0).forEach(function (k) { [rafEk(mv0[k].m), rafEk(mv0[k].d)].forEach(function (x) { if (x) say[x] = (say[x] || 0) + 1; }); });
+    return outJson({ status: 'ok', yetki: rafYetki, raflar: rafOku().map(function (r) { return [r.kod, r.taraf, r.ad, say[r.kod] || 0]; }) }, callback);
+  }
+  if (ne === 'raf_ekle') {
+    if (!rafYetki) return outJson({ status: 'error', message: 'Raf tanımlama yetkin yok (yönetici / rapor)' }, callback);
+    var tr = String(p.taraf) === 'd' ? 'd' : 'm', ad0 = String(p.ad || '').replace(/\s*\/\s*/g, ' / ').replace(/[\[\]]/g, '').trim().substring(0, 90);
+    if (!ad0) return outJson({ status: 'error', message: 'Raf adı boş' }, callback);
+    if ((tr === 'd') !== urunYeriDepoMu(ad0)) return outJson({ status: 'error', message: tr === 'd' ? 'Depo rafı "Depo" bölgesinde olmalı' : 'Mağaza rafı depoda olamaz' }, callback);
+    var adet = Math.max(1, Math.min(60, parseInt(p.sayi, 10) || 1)), bas = Math.max(1, parseInt(p.baslangic, 10) || 1);
+    var kl0 = LockService.getScriptLock(); kl0.waitLock(20000);
+    try {
+      var tum = rafSh().getLastRow() > 1 ? rafSh().getRange(2, 1, rafSh().getLastRow() - 1, 1).getValues() : [], on = tr === 'd' ? 'D' : 'M', enb = 0;
+      tum.forEach(function (r) { var m = new RegExp('^' + on + '-(\\d+)$').exec(String(r[0])); if (m) enb = Math.max(enb, Number(m[1])); });
+      var z0 = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd HH:mm'), yeni = [];
+      for (var i = 0; i < adet; i++) { var kod = on + '-' + ('00' + (enb + i + 1)).slice(-3); yeni.push([kod, tr, adet > 1 ? ad0 + ' / Raf ' + (bas + i) : ad0, ben, z0, '']); }
+      var sh0 = rafSh(); sh0.getRange(sh0.getLastRow() + 1, 1, yeni.length, 6).setNumberFormat('@').setValues(yeni);
+      return outJson({ status: 'ok', raflar: yeni.map(function (r) { return [r[0], r[1], r[2], 0]; }) }, callback);
+    } finally { kl0.releaseLock(); }
+  }
+  if (ne === 'raf_duzenle' || ne === 'raf_sil') {   // ad değişince ürünlerdeki yer yazısı da güncellenir; silinince ürünler o raftan çıkar
+    if (!rafYetki) return outJson({ status: 'error', message: 'Raf yetkin yok' }, callback);
+    var kl1 = LockService.getScriptLock(); kl1.waitLock(20000);
+    try {
+      var rf = rafOku().filter(function (r) { return r.kod === String(p.kod); })[0]; if (!rf) return outJson({ status: 'error', message: 'Raf bulunamadı' }, callback);
+      var yeniAd = ne === 'raf_sil' ? '' : String(p.ad || '').replace(/\s*\/\s*/g, ' / ').replace(/[\[\]]/g, '').trim().substring(0, 90);
+      if (ne === 'raf_duzenle' && (!yeniAd || (rf.taraf === 'd') !== urunYeriDepoMu(yeniAd))) return outJson({ status: 'error', message: 'Geçersiz raf adı' }, callback);
+      if (ne === 'raf_sil') rafSh().getRange(rf.satir, 6).setValue('silindi'); else rafSh().getRange(rf.satir, 3).setValue(yeniAd);
+      var sh1 = urunYeriSheet(), mv1 = urunYeriOku(), deg = 0;
+      Object.keys(mv1).forEach(function (k) {
+        var u = mv1[k], yaz = false;
+        if (rafEk(u.m) === rf.kod) { u.m = yeniAd ? yeniAd + ' [' + rf.kod + ']' : ''; yaz = true; }
+        if (rafEk(u.d) === rf.kod) { u.d = yeniAd ? yeniAd + ' [' + rf.kod + ']' : ''; yaz = true; }
+        if (yaz) { deg++; sh1.getRange(u.satir, 4).setValue(u.m); sh1.getRange(u.satir, 7).setValue(u.d); }
+      });
+      return outJson({ status: 'ok', urun: deg }, callback);
+    } finally { kl1.releaseLock(); }
+  }
+  if (ne === 'ata') {   // rafa yerleştir: [[stokKodu, barkod, ad], ...] — ürünün o taraftaki yeri bu raf olur (eski raftan kendiliğinden çıkar)
+    var rf2 = rafOku().filter(function (r) { return r.kod === String(p.kod); })[0]; if (!rf2) return outJson({ status: 'error', message: 'Raf bulunamadı: ' + p.kod }, callback);
+    var liste = []; try { liste = JSON.parse(String(p.urunler || '[]')); } catch (e) { liste = []; }
+    if (!liste.length) return outJson({ status: 'ok', yerler: [] }, callback);
+    var kl2 = LockService.getScriptLock(); kl2.waitLock(25000);
+    try {
+      var sh2 = urunYeriSheet(), mv2 = urunYeriOku(), z2 = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd HH:mm'), yer2 = rafYer(rf2), sonuc = [], ekle = [];
+      var gorulen = {};
+      liste.slice(0, 300).forEach(function (u) {
+        var k = urunYeriAnahtar(u[0], u[1]); if (!k || gorulen[k]) return; gorulen[k] = 1;
+        var e = mv2[k], satir = e ? [k, e.b || String(u[1] || ''), e.ad || String(u[2] || ''), e.m, e.mk, e.mt, e.d, e.dk, e.dt, e.diger] : [k, String(u[1] || ''), String(u[2] || '').substring(0, 120), '', '', '', '', '', '', ''];
+        if (rf2.taraf === 'd') { satir[6] = yer2; satir[7] = 'raf: ' + ben; satir[8] = z2; } else { satir[3] = yer2; satir[4] = 'raf: ' + ben; satir[5] = z2; }
+        if (e) sh2.getRange(e.satir, 1, 1, URUN_YERI_BASLIK.length).setNumberFormat('@').setValues([satir]);
+        else ekle.push(satir);
+        sonuc.push([k, satir[1], satir[3], satir[6], satir[9]]);
+      });
+      if (ekle.length) sh2.getRange(sh2.getLastRow() + 1, 1, ekle.length, URUN_YERI_BASLIK.length).setNumberFormat('@').setValues(ekle);
+      return outJson({ status: 'ok', yerler: sonuc }, callback);
+    } finally { kl2.releaseLock(); }
+  }
+  if (ne === 'raftan_cikar') {   // raf kontrolü: "burada yok" denen ürünler raftan çıkar
+    var kod3 = String(p.kod || ''), ank = []; try { ank = JSON.parse(String(p.anahtarlar || '[]')); } catch (e) { ank = []; }
+    var kl3 = LockService.getScriptLock(); kl3.waitLock(20000);
+    try {
+      var sh3 = urunYeriSheet(), mv3 = urunYeriOku(), cik = [];
+      ank.forEach(function (k) {
+        var u = mv3[String(k)]; if (!u) return;
+        if (rafEk(u.m) === kod3) { u.m = ''; sh3.getRange(u.satir, 4, 1, 3).setValues([['', '', '']]); }
+        if (rafEk(u.d) === kod3) { u.d = ''; sh3.getRange(u.satir, 7, 1, 3).setValues([['', '', '']]); }
+        cik.push([String(k), u.b, u.m, u.d, u.diger]);
+      });
+      return outJson({ status: 'ok', yerler: cik }, callback);
+    } finally { kl3.releaseLock(); }
   }
   return outJson({ status: 'error', message: 'Bilinmeyen işlem' }, callback);
 }
