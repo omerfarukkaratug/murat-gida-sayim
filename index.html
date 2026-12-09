@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 323</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 324</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -5990,10 +5990,13 @@
     kasa.yuk = true; kasa.hata = ''; kasaCiz();
     kasaIstek({ ne: 'cariler' }, function(err, d){
       kasa.yuk = false; kasa.hata = err || '';
-      if(d){ kasa.cariler = d.cariler || []; kasa.hepsi = !!d.hepsi; kasa.yontemler = d.yontemler || []; kasa.yemekCeki = d.yemekCeki || []; kasa.kasalar = d.kasalar || []; kasa.muhasebe = !!d.muhasebe; }
+      if(d){ kasa.cariler = d.cariler || []; kasaCariIndeks(); kasa.hepsi = !!d.hepsi; kasa.yontemler = d.yontemler || []; kasa.yemekCeki = d.yemekCeki || []; kasa.kasalar = d.kasalar || []; kasa.muhasebe = !!d.muhasebe; }
       kasaCiz();
     });
   }
+  // Arama hızı: binlerce carinin aranabilir yazısı bir kez hazırlanır (her tuşta Türkçe harf çevirisi yapılmaz)
+  function kasaCariIndeks(){ (kasa.cariler || []).forEach(function(c){ c._n = normTr(c[1] + ' ' + c[0]); }); }
+  var kasaAraZaman = null;
   function kasaCariAc(kod){
     kasa.cari = { kod: kod, yuk: true }; kasa.form = null; kasa.son = null; kasaCiz(); kasaBodyEl.scrollTop = 0;
     kasaIstek({ ne: 'cari', cariKod: kod }, function(err, d){
@@ -6035,12 +6038,25 @@
     var l = kasa.cariler || [];
     if(!l.length && !kasa.hepsi) return '<div class="chSatir">Sana henüz cari atanmamış. Yöneticin <b>Kasa Tahsilat → 🔐 Cari yetkileri</b> ekranından tahsilat alabileceğin carileri seçer.</div>';
     var h = '<input type="text" id="kasaAra" placeholder="🔍 Cari adı ya da kodu" value="' + escapeHtml(kasa.ara) + '" autocomplete="off" style="margin-bottom:10px;">';
+    return h + '<div id="kasaSonuc">' + kasaSonucHtml() + '</div>';
+  }
+  // Yalnız sonuç listesi yeniden çizilir; arama kutusu yerinde kalır (dokunmatik klavye kapanıp açılmaz, imleç kaymaz)
+  function kasaSonucHtml(){
+    var l = kasa.cariler || [];
     var q = normTr(kasa.ara.trim()), s = l;
-    if(q) s = l.filter(function(c){ return normTr(c[1] + ' ' + c[0]).indexOf(q) !== -1; });
-    if(kasa.hepsi && !q) return h + '<div class="hint">Yönetici: bütün cariler açık. Aramak için cari adını yaz.</div>';
+    if(q){
+      var kel = q.split(/\s+/).filter(Boolean);   // "mustafa kar" → her kelime adında ya da kodunda geçmeli
+      s = [];
+      for(var i = 0; i < l.length && s.length < 60; i++){
+        var n = l[i]._n || (l[i]._n = normTr(l[i][1] + ' ' + l[i][0])), ok = true;
+        for(var j = 0; j < kel.length; j++){ if(n.indexOf(kel[j]) === -1){ ok = false; break; } }
+        if(ok) s.push(l[i]);
+      }
+    }
+    if(kasa.hepsi && !q) return '<div class="hint">Yönetici: bütün cariler açık. Aramak için cari adını yaz.</div>';
     s = s.slice(0, 60);
-    if(!s.length) return h + '<div class="hint">Eşleşen cari yok.</div>';
-    return h + s.map(function(c){
+    if(!s.length) return '<div class="hint">Eşleşen cari yok.</div>';
+    return s.map(function(c){
       var b = kasaBakiye(c[2]);
       return '<div class="chSatir" data-kasacari="' + escapeHtml(c[0]) + '" style="cursor:pointer;"><div class="ust"><span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(c[1] || c[0]) + '</span>' +
         '<span style="font-family:var(--mono); color:' + b.renk + '; white-space:nowrap;">' + escapeHtml(b.kisa) + '</span></div><div class="alt"><span class="hint" style="margin:0;">' + escapeHtml(c[0]) + '</span><span style="color:var(--accent); font-size:12px; font-weight:800;">Tahsilat al ›</span></div></div>';
@@ -6248,7 +6264,12 @@
   }
   kasaEl.addEventListener('input', function(e){
     var id = e.target.id, F = kasa.form;
-    if(id === 'kasaAra'){ kasa.ara = e.target.value; kasaCiz(); return; }
+    if(id === 'kasaAra'){
+      kasa.ara = e.target.value;
+      clearTimeout(kasaAraZaman);
+      kasaAraZaman = setTimeout(function(){ var r = document.getElementById('kasaSonuc'); if(r) r.innerHTML = kasaSonucHtml(); else kasaCiz(); }, 120);
+      return;
+    }
     if(id === 'kasaYAra'){ kasa.yAra = e.target.value; kasaCiz(); return; }
     if(!F) return;
     if(id === 'kasaTutar'){ F.tutar = e.target.value.replace(/[^0-9.,]/g, ''); if(F.onay){ F.onay = false; kasaCiz(); } }
