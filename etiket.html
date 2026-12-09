@@ -4285,10 +4285,25 @@
       css += '.rfSayfa{display:grid;grid-template-columns:repeat(3,64mm);grid-auto-rows:33.9mm;column-gap:2.5mm;padding:12mm 7mm;width:210mm;} .rfEt{border:0.2mm dashed #bbb;}';
       sayfa = 'A4 portrait'; govde = '<div class="rfSayfa">' + e.map(et).join('') + '</div>';
     }
-    return { css: css, govde: govde, sayfa: sayfa };
+    return { css: css, govde: govde, sayfa: sayfa, etler: e.map(et) };
   }
   function isRafCiz(r){
     window.MB_MAKBUZ = true;   // etiket biçim çizimi sayfayı silmesin
+    if(GORUNTU && r.tur !== 'a4'){
+      // Zebra görüntü kipi: her etiket 58 mm × (32|40) mm = 464 × (256|320) nokta, alt alta; boş yer kırmızı kalır (program etiketleri sayar)
+      var hMm = r.tur === 'rulo' ? 32 : 40, parca = (r.e || []).slice(PARCA * PARCA_BOY, (PARCA + 1) * PARCA_BOY);
+      var olcek = 8 / (96 / 25.4);   // 1 mm = 8 nokta
+      // Barkod çizgileri tam nokta sayısına otursun (modül başına 2-3 nokta), yoksa termalde bulanır
+      var svgZ = function(b){ var k = barkodModul(b); if(!k) return ''; var bos = 4, n = k.m.length + 2 * bos, nok = Math.max(2, Math.min(3, Math.floor(416 / n)));
+        return barkodSvg(b, bos).replace('<svg class="barkod"', '<svg class="barkod" style="width:' + (n * nok / olcek) + 'px; max-width:none; margin:0 auto;"'); };
+      var sg = rafEtiketSayfasi(parca, r.tur === 'rulo' ? 'rulo' : 'zebra', svgZ);
+      if(!parca.length){ $('baski').innerHTML = ''; document.title = 'HAZIR'; return; }
+      var elG = $('baski');
+      elG.innerHTML = '<style>' + sg.css + ' .rfSerit{padding-top:0 !important;} .rfEt{height:' + hMm + 'mm !important;' + (r.tur === 'rulo' ? ' border-bottom:0.4mm dashed #000 !important;' : ' border-bottom:0 !important;') + '} .rfKutu{zoom:' + olcek + '; width:58mm; background:#fff;}</style>' +
+        sg.etler.map(function(h){ return '<div class="rfKutu">' + h + '</div>'; }).join('');
+      document.title = 'HAZIR';
+      return;
+    }
     var s = rafEtiketSayfasi(r.e || [], r.tur || 'rulo', function(b){ return barkodSvg(b); });
     document.documentElement.style.background = '#fff'; document.body.style.background = '#fff';
     var el = $('baski'); el.style.background = '#fff'; el.innerHTML = '<style>' + s.css + '</style>' + s.govde;

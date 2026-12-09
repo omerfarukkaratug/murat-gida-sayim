@@ -4325,10 +4325,13 @@ function urunYeri(p, callback) {
     if (!et.length) return outJson({ status: 'error', message: 'Etiket yok' }, callback);
     var tur = ['rulo', 'zebra', 'a4'].indexOf(String(p.tur)) !== -1 ? String(p.tur) : 'rulo';
     var isId = 'RF' + Utilities.getUuid().replace(/-/g, '').substring(0, 20), z = baskiZaman();
-    // biçim "makbuz": baskı programı PDF'i ölçeklemeden, kâğıt boyunu sayfadan alarak basar (rulo için uygun)
-    var veriR = JSON.stringify({ liste: [], ayar: { bicim: 'makbuz' }, raf: { e: et, tur: tur } });
+    // Zebra (rulo 58x32 / 58x40): ürün etiketindeki Zebra yolunun aynısı — baskı programı her etiketi 203 dpi görüntü olarak basar.
+    // A4: PDF olarak.
+    var bicimR = tur === 'a4' ? 'a4' : 'zebra';
+    var ayarR = tur === 'a4' ? { bicim: 'a4' } : { bicim: 'zebra', zebra: { w: 58, h: tur === 'rulo' ? 32 : 40 } };
+    var veriR = JSON.stringify({ liste: [], ayar: ayarR, raf: { e: et, tur: tur } });
     var bsh = baskiSayfa(BASKI_IS_SEKME, BASKI_IS_BASLIK);
-    bsh.getRange(bsh.getLastRow() + 1, 1, 1, 10).setNumberFormat('@').setValues([[isId, z, ben.substring(0, 60), yz.kimlik, 'makbuz', String(et.length), yz.mod === 'manuel' ? 'onay_bekliyor' : 'bekliyor', '', z, veriR]]);
+    bsh.getRange(bsh.getLastRow() + 1, 1, 1, 10).setNumberFormat('@').setValues([[isId, z, ben.substring(0, 60), yz.kimlik, bicimR, String(et.length), yz.mod === 'manuel' ? 'onay_bekliyor' : 'bekliyor', '', z, veriR]]);
     var fazla = bsh.getLastRow() - 1 - BASKI_IS_SAKLA; if (fazla > 0) bsh.deleteRows(2, fazla);
     return outJson({ status: 'ok', isId: isId, cevrimici: yz.cevrimici, yazici: yz.ad }, callback);
   }
