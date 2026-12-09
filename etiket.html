@@ -4254,6 +4254,8 @@
       '<div style="flex:1; text-align:center; font-size:11px;"><div style="height:34px; border-bottom:1px solid #000; margin-bottom:3px;"></div>Teslim eden<br><b>' + esc(t.teslimEden) + '</b></div></div>' + hr +
       '<div style="text-align:center; font-size:10.5px;">KRT Saha ile hazırlanmıştır · krtsaha.com</div></div>';
     var el = $('baski'); el.innerHTML = html;
+    // Sayfanın altındaki kesim payı boş (beyaz) kalsın: gri sayfa zemini termalde koyu bir şerit olarak basılıyordu
+    document.documentElement.style.background = '#fff'; document.body.style.background = '#fff'; el.style.background = '#fff';
     var bitir = function(){
       var h = Math.ceil(el.querySelector('.sayfa').getBoundingClientRect().height / 3.7795) + 6;   // px → mm (+ kesim payı)
       window.MB_MAKBUZ = true;   // etiket biçim çizimi sayfa boyutunu A4'e geri çevirmesin
