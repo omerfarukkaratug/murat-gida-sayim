@@ -4222,21 +4222,28 @@ function urunYeri(p, callback) {
   var rafYetki = yon || auth.permissions.indexOf('rapor') !== -1 || auth.permissions.indexOf('ayarlar') !== -1;
   var rafSh = function () {
     var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('Raflar');
-    if (!sh) { sh = ss.insertSheet('Raflar'); sh.getRange(1, 1, 1, 6).setValues([['Kod', 'Taraf', 'Ad', 'Oluşturan', 'Tarih', 'Durum']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+    if (!sh) { sh = ss.insertSheet('Raflar'); sh.setFrozenRows(1); }
+    if (String(sh.getRange(1, 9).getValue()) !== 'Koridor') sh.getRange(1, 1, 1, 10).setValues([['Kod', 'Taraf', 'Ad', 'Oluşturan', 'Tarih', 'Durum', 'Kat Sayısı', 'Tip', 'Koridor', 'Not']]).setFontWeight('bold');
     return sh;
   };
+  // Raf detayı: kat sayısı (1 = en alt), tip (raf / palet / dolap / soğutucu / stand…), koridor, not
   var rafOku = function () {
     var sh = rafSh(), n = sh.getLastRow() - 1; if (n < 1) return [];
-    return sh.getRange(2, 1, n, 6).getValues().map(function (r, i) { return { kod: String(r[0]), taraf: String(r[1]), ad: String(r[2]), satir: i + 2, durum: String(r[5] || '') }; }).filter(function (r) { return r.kod && r.durum !== 'silindi'; });
+    return sh.getRange(2, 1, n, 10).getValues().map(function (r, i) {
+      return { kod: String(r[0]), taraf: String(r[1]), ad: String(r[2]), satir: i + 2, durum: String(r[5] || ''), kat: Number(r[6]) || 1, tip: String(r[7] || 'Raf'), koridor: String(r[8] || ''), not: String(r[9] || '') };
+    }).filter(function (r) { return r.kod && r.durum !== 'silindi'; });
   };
-  var rafYer = function (r) { return r.ad + ' [' + r.kod + ']'; };
-  var rafEk = function (yer) { var m = /\[([DMZKI]-\d+)\]\s*$/.exec(String(yer || '')); return m ? m[1] : ''; };
+  var rafDis = function (r) { return [r.kod, r.taraf, r.ad, 0, r.kat, r.tip, r.koridor, r.not]; };
+  // Ürünün yeri: "Depo / Gıda / Raf 4 [D-004/3]" → raf D-004, 3. kat (kat yoksa "[D-004]")
+  var rafYer = function (r, kat) { kat = parseInt(kat, 10) || 0; return r.ad + ' [' + r.kod + (kat > 0 && kat <= r.kat ? '/' + kat : '') + ']'; };
+  var rafEk = function (yer) { var m = /\[([DMZKI]-\d+)(\/\d+)?\]\s*$/.exec(String(yer || '')); return m ? m[1] : ''; };
+  var rafKatEk = function (yer) { var m = /\[[DMZKI]-\d+\/(\d+)\]\s*$/.exec(String(yer || '')); return m ? m[1] : ''; };
   // Raf kodunun ilk harfi alanı söyler: D depo, I iade (depo tarafı) · M mağaza, Z züccaciye, K kırtasiye (mağaza tarafı)
   var RAF_ALAN = { D: 'd', I: 'd', M: 'm', Z: 'm', K: 'm' };
   if (ne === 'raflar') {
     var mv0 = urunYeriOku(), say = {};
     Object.keys(mv0).forEach(function (k) { [rafEk(mv0[k].m), rafEk(mv0[k].d)].forEach(function (x) { if (x) say[x] = (say[x] || 0) + 1; }); });
-    return outJson({ status: 'ok', yetki: rafYetki, raflar: rafOku().map(function (r) { return [r.kod, r.taraf, r.ad, say[r.kod] || 0]; }) }, callback);
+    return outJson({ status: 'ok', yetki: rafYetki, raflar: rafOku().map(function (r) { var x = rafDis(r); x[3] = say[r.kod] || 0; return x; }) }, callback);
   }
   if (ne === 'raf_ekle') {
     if (!rafYetki) return outJson({ status: 'error', message: 'Raf tanımlama yetkin yok (yönetici / rapor)' }, callback);
@@ -4245,14 +4252,17 @@ function urunYeri(p, callback) {
     if (!ad0) return outJson({ status: 'error', message: 'Raf adı boş' }, callback);
     if ((tr === 'd') !== urunYeriDepoMu(ad0)) return outJson({ status: 'error', message: tr === 'd' ? 'Depo rafı "Depo" bölgesinde olmalı' : 'Mağaza rafı depoda olamaz' }, callback);
     var adet = Math.max(1, Math.min(60, parseInt(p.sayi, 10) || 1)), bas = Math.max(1, parseInt(p.baslangic, 10) || 1);
+    var katS = Math.max(1, Math.min(12, parseInt(p.kat, 10) || 1)), tip = String(p.tip || 'Raf').substring(0, 20), kor = String(p.koridor || '').replace(/[\[\]\/]/g, '').trim().substring(0, 10), not0 = String(p.not || '').substring(0, 100);
+    if (kor) ad0 += ' / Koridor ' + kor;
     var kl0 = LockService.getScriptLock(); kl0.waitLock(20000);
     try {
       var tum = rafSh().getLastRow() > 1 ? rafSh().getRange(2, 1, rafSh().getLastRow() - 1, 1).getValues() : [], enb = 0;
       tum.forEach(function (r) { var m = new RegExp('^' + on + '-(\\d+)$').exec(String(r[0])); if (m) enb = Math.max(enb, Number(m[1])); });
       var z0 = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd HH:mm'), yeni = [];
-      for (var i = 0; i < adet; i++) { var kod = on + '-' + ('00' + (enb + i + 1)).slice(-3); yeni.push([kod, tr, adet > 1 ? ad0 + ' / Raf ' + (bas + i) : ad0, ben, z0, '']); }
-      var sh0 = rafSh(); sh0.getRange(sh0.getLastRow() + 1, 1, yeni.length, 6).setNumberFormat('@').setValues(yeni);
-      return outJson({ status: 'ok', raflar: yeni.map(function (r) { return [r[0], r[1], r[2], 0]; }) }, callback);
+      var tipAd = tip === 'Raf' ? 'Raf ' : tip + ' ';
+      for (var i = 0; i < adet; i++) { var kod = on + '-' + ('00' + (enb + i + 1)).slice(-3); yeni.push([kod, tr, adet > 1 ? ad0 + ' / ' + tipAd + (bas + i) : ad0, ben, z0, '', String(katS), tip, kor, not0]); }
+      var sh0 = rafSh(); sh0.getRange(sh0.getLastRow() + 1, 1, yeni.length, 10).setNumberFormat('@').setValues(yeni);
+      return outJson({ status: 'ok', raflar: yeni.map(function (r) { return [r[0], r[1], r[2], 0, katS, tip, kor, not0]; }) }, callback);
     } finally { kl0.releaseLock(); }
   }
   if (ne === 'raf_duzenle' || ne === 'raf_sil') {   // ad değişince ürünlerdeki yer yazısı da güncellenir; silinince ürünler o raftan çıkar
@@ -4260,14 +4270,22 @@ function urunYeri(p, callback) {
     var kl1 = LockService.getScriptLock(); kl1.waitLock(20000);
     try {
       var rf = rafOku().filter(function (r) { return r.kod === String(p.kod); })[0]; if (!rf) return outJson({ status: 'error', message: 'Raf bulunamadı' }, callback);
-      var yeniAd = ne === 'raf_sil' ? '' : String(p.ad || '').replace(/\s*\/\s*/g, ' / ').replace(/[\[\]]/g, '').trim().substring(0, 90);
+      var yeniAd = ne === 'raf_sil' ? '' : String(p.ad || rf.ad).replace(/\s*\/\s*/g, ' / ').replace(/[\[\]]/g, '').trim().substring(0, 90);
       if (ne === 'raf_duzenle' && (!yeniAd || (rf.taraf === 'd') !== urunYeriDepoMu(yeniAd))) return outJson({ status: 'error', message: 'Geçersiz raf adı' }, callback);
-      if (ne === 'raf_sil') rafSh().getRange(rf.satir, 6).setValue('silindi'); else rafSh().getRange(rf.satir, 3).setValue(yeniAd);
+      if (ne === 'raf_sil') rafSh().getRange(rf.satir, 6).setValue('silindi');
+      else {
+        rafSh().getRange(rf.satir, 3).setValue(yeniAd);
+        if (p.kat !== undefined && p.kat !== '') { rf.kat = Math.max(1, Math.min(12, parseInt(p.kat, 10) || 1)); rafSh().getRange(rf.satir, 7).setValue(String(rf.kat)); }
+        if (p.tip) rafSh().getRange(rf.satir, 8).setValue(String(p.tip).substring(0, 20));
+        if (p.koridor !== undefined) rafSh().getRange(rf.satir, 9).setValue(String(p.koridor).replace(/[\[\]\/]/g, '').trim().substring(0, 10));
+        if (p.not !== undefined) rafSh().getRange(rf.satir, 10).setValue(String(p.not).substring(0, 100));
+      }
       var sh1 = urunYeriSheet(), mv1 = urunYeriOku(), deg = 0;
       Object.keys(mv1).forEach(function (k) {
         var u = mv1[k], yaz = false;
-        if (rafEk(u.m) === rf.kod) { u.m = yeniAd ? yeniAd + ' [' + rf.kod + ']' : ''; yaz = true; }
-        if (rafEk(u.d) === rf.kod) { u.d = yeniAd ? yeniAd + ' [' + rf.kod + ']' : ''; yaz = true; }
+        var yeniYer = function (eski) { var k = parseInt(rafKatEk(eski), 10) || 0; return yeniAd ? yeniAd + ' [' + rf.kod + (k > 0 && k <= rf.kat ? '/' + k : '') + ']' : ''; };
+        if (rafEk(u.m) === rf.kod) { u.m = yeniYer(u.m); yaz = true; }
+        if (rafEk(u.d) === rf.kod) { u.d = yeniYer(u.d); yaz = true; }
         if (yaz) { deg++; sh1.getRange(u.satir, 4).setValue(u.m); sh1.getRange(u.satir, 7).setValue(u.d); }
       });
       return outJson({ status: 'ok', urun: deg }, callback);
@@ -4279,11 +4297,12 @@ function urunYeri(p, callback) {
     if (!liste.length) return outJson({ status: 'ok', yerler: [] }, callback);
     var kl2 = LockService.getScriptLock(); kl2.waitLock(25000);
     try {
-      var sh2 = urunYeriSheet(), mv2 = urunYeriOku(), z2 = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd HH:mm'), yer2 = rafYer(rf2), sonuc = [], ekle = [];
+      var sh2 = urunYeriSheet(), mv2 = urunYeriOku(), z2 = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd HH:mm'), sonuc = [], ekle = [];
       var gorulen = {};
       liste.slice(0, 300).forEach(function (u) {
         var k = urunYeriAnahtar(u[0], u[1]); if (!k || gorulen[k]) return; gorulen[k] = 1;
         var e = mv2[k], satir = e ? [k, e.b || String(u[1] || ''), e.ad || String(u[2] || ''), e.m, e.mk, e.mt, e.d, e.dk, e.dt, e.diger] : [k, String(u[1] || ''), String(u[2] || '').substring(0, 120), '', '', '', '', '', '', ''];
+        var yer2 = rafYer(rf2, u[3]);
         if (rf2.taraf === 'd') { satir[6] = yer2; satir[7] = 'raf: ' + ben; satir[8] = z2; } else { satir[3] = yer2; satir[4] = 'raf: ' + ben; satir[5] = z2; }
         if (e) sh2.getRange(e.satir, 1, 1, URUN_YERI_BASLIK.length).setNumberFormat('@').setValues([satir]);
         else ekle.push(satir);
