@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 330</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 331</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -6108,13 +6108,14 @@
       h += '<div style="display:flex; gap:8px; margin:0 0 8px;"><button type="button" class="geriBtn" data-rafhepsisec="1" style="margin:0; flex:1; justify-content:center;">☑ Görünenleri seç</button>' +
         '<button type="button" class="geriBtn" data-rafyazdir="a4" style="margin:0; flex:1; justify-content:center;"' + (nSec ? '' : ' disabled') + '>🖨️ A4 (' + nSec + ')</button>' +
         '<button type="button" class="geriBtn" data-rafyazdir="zebra" style="margin:0; flex:1; justify-content:center;"' + (nSec ? '' : ' disabled') + '>🏷️ 58×40</button></div>' +
+        '<button type="button" class="btn-main" data-rafyazdir="rulo" style="margin:0 0 8px;"' + (nSec ? '' : ' disabled') + '>🧻 Rulo 58 mm — makasla kesilir (' + nSec + ')</button>' +
         '<label style="display:flex; align-items:center; gap:8px; margin:0 0 10px; text-transform:none; letter-spacing:0; font-size:13px; color:var(--text);"><input type="checkbox" id="rafKatEtiket"' + (rafS.katEtiket ? ' checked' : '') + ' style="width:20px; height:20px; flex:none;"><span>Her <b>kata</b> ayrı etiket bas (kat etiketi okutulunca kat kendiliğinden seçilir)</span></label>';
       h += L.length ? L.map(function(r){
         var sec = !!rafS.secili[r[0]];
         return '<div class="chSatir" style="padding:8px 12px;"><div class="ust" style="align-items:center; gap:8px;"><label style="display:flex; align-items:center; gap:8px; margin:0; min-width:0; flex:1; text-transform:none; letter-spacing:0; color:var(--text); font-size:14px;"><input type="checkbox" data-rafsecim="' + escapeHtml(r[0]) + '"' + (sec ? ' checked' : '') + ' style="width:20px; height:20px; flex:none;"><span style="min-width:0;"><b>' + escapeHtml(r[0]) + '</b> · ' + escapeHtml(yerKisa(r[2])) + '<br><span class="hint" style="margin:0;">' + escapeHtml(r[5] || 'Raf') + ' · ' + (Number(r[4]) || 1) + ' kat · ' + r[3] + ' ürün' + (r[7] ? ' · ' + escapeHtml(r[7]) : '') + '</span></span></label>' +
           (rafS.yetki ? '<button type="button" data-rafduzenle="' + escapeHtml(r[0]) + '" style="background:none; border:0; color:var(--accent); font-weight:800;">✏️</button><button type="button" data-rafsil="' + escapeHtml(r[0]) + '" style="background:none; border:0; color:var(--red); font-weight:800;">🗑️</button>' : '') + '</div></div>';
       }).join('') : '<div class="hint">' + (rafS.raflar ? 'Raf yok.' : '⏳ Yükleniyor…') + '</div>';
-      h += '<div class="hint" style="margin-top:10px;">Etiketler <b>A4 yapışkanlı etiket kâğıdına</b> (3×8) ya da <b>Zebra 58×40</b> etikete basılır. Etiketteki çizgili kod (RAF-D001) uygulamanın tüm okutma ekranlarında tanınır; <b>Sayım</b> ekranında okutulursa sayımın reyonu o raf olur.</div>';
+      h += '<div class="hint" style="margin-top:10px;"><b>🧻 Rulo:</b> 58 mm yapışkanlı ruloya etiketler alt alta basılır, aralarındaki ✂ kesik çizgiden makasla kesilir (Zebra sürücüsünde kâğıt: 58 mm, <b>sürekli / continuous</b>). Ayrıca <b>A4 yapışkanlı etiket kâğıdına</b> (3×8) ya da <b>Zebra 58×40</b> etikete de basılabilir. Etiketteki çizgili kod (RAF-D001) uygulamanın tüm okutma ekranlarında tanınır; <b>Sayım</b> ekranında okutulursa sayımın reyonu o raf olur.</div>';
     }
     var odak = document.activeElement && document.activeElement.id, imlec = odak && document.activeElement.selectionStart;
     rafBodyEl.innerHTML = h;
@@ -6135,19 +6136,22 @@
     if(!l0.length) return;
     var l = [];   // [raf, kat] — kat etiketi isteniyorsa her kat ayrı (üstten alta)
     l0.forEach(function(r){ var n = Number(r[4]) || 1; if(rafS.katEtiket && n > 1){ for(var k = n; k >= 1; k--) l.push([r, k]); } else l.push([r, 0]); });
-    var zebra = tur === 'zebra';
+    var zebra = tur === 'zebra', rulo = tur === 'rulo';
     var et = function(x){
       var r = x[0], k = x[1], kod = 'RAF-' + r[0].replace('-', '') + (k ? 'K' + k : '');
       var ad = yerKisa(r[2]).replace(/^[DMZKI]-\d+ · /, '').replace(/^(Züccaciye|İade) \/ /, '');
-      return '<div class="et' + (k ? ' katli' : '') + '"><div class="ust"><span class="kod">' + escapeHtml(r[0]) + (k ? '<span class="kat">' + k + '. KAT</span>' : '') + '</span><span class="tr">' + escapeHtml(rafAlan(r[0])[2].toLocaleUpperCase('tr-TR')) + '</span></div><div class="ad">' + escapeHtml(ad) + (k ? '' : ' <span style="font-weight:400;">· ' + escapeHtml(r[5] || 'Raf') + ', ' + (Number(r[4]) || 1) + ' kat</span>') + '</div><div class="bk">' + bkSvg(kod) + '</div><div class="alt">' + escapeHtml(kod) + ' · KRT Saha</div></div>';
+      return '<div class="et' + (k ? ' katli' : '') + '"><div class="ust"><span class="kod">' + escapeHtml(r[0]) + (k ? '<span class="kat">' + k + '. KAT</span>' : '') + '</span><span class="tr">' + escapeHtml(rafAlan(r[0])[2].toLocaleUpperCase('tr-TR')) + '</span></div><div class="ad">' + escapeHtml(ad) + (k ? '' : ' <span class="ek" style="font-weight:400;">· ' + escapeHtml(r[5] || 'Raf') + ', ' + (Number(r[4]) || 1) + ' kat</span>') + '</div><div class="bk">' + bkSvg(kod) + '</div><div class="alt">' + escapeHtml(kod) + ' · KRT Saha</div></div>';
     };
     var css = '*{box-sizing:border-box;margin:0;padding:0;} body{font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff;}' +
       '.et{display:flex;flex-direction:column;justify-content:space-between;padding:2mm 3mm;overflow:hidden;}' +
       '.et .ust{display:flex;justify-content:space-between;align-items:baseline;} .et .kod{font-size:26pt;font-weight:900;letter-spacing:.5px;white-space:nowrap;} .et.katli .kod{font-size:21pt;} .et .kat{display:inline-block;white-space:nowrap;font-size:12pt;margin-left:2mm;border:1.2px solid #000;padding:0 1.5mm;border-radius:2mm;vertical-align:middle;} .et .ust .tr{white-space:nowrap;} .et .tr{font-size:8pt;font-weight:800;border:1px solid #000;padding:0 3px;border-radius:2px;}' +
       '.et .ad{font-size:9pt;font-weight:700;line-height:1.15;max-height:2.4em;overflow:hidden;} .et .bk{height:11mm;} .et .alt{font-size:6.5pt;text-align:center;}' +
-      (zebra ? '@page{size:58mm 40mm;margin:0;} .et{width:58mm;height:40mm;page-break-after:always;}'
+      // 🧻 Rulo: 58 mm genişliğinde tek uzun şerit; etiketler arasına kesim çizgisi (makasla elle kesilir)
+      (rulo ? '@page{size:58mm ' + (l.length * 32 + 6) + 'mm;margin:0;} body{width:58mm;padding-top:3mm;} .et{width:58mm;height:32mm;padding:1.5mm 3mm 2mm;border-bottom:0.35mm dashed #000;position:relative;} .et:last-of-type{border-bottom:0;} .et .ek{display:none;}' +
+        ' .et .kod{font-size:22pt;} .et.katli .kod{font-size:18pt;} .et .kat{font-size:11pt;} .et .bk{height:10mm;} .et::after{content:"✂";position:absolute;left:0.5mm;bottom:-2.3mm;font-size:8pt;background:#fff;line-height:1;} .et:last-of-type::after{content:none;}'
+      : zebra ? '@page{size:58mm 40mm;margin:0;} .et{width:58mm;height:40mm;page-break-after:always;}'
              : '@page{size:A4;margin:12mm 7mm;} .sayfa{display:grid;grid-template-columns:repeat(3,64mm);grid-auto-rows:33.9mm;column-gap:2.5mm;} .et{border:0.2mm dashed #bbb;}');
-    var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Raf etiketleri</title><style>' + css + '</style></head><body>' + (zebra ? l.map(et).join('') : '<div class="sayfa">' + l.map(et).join('') + '</div>') +
+    var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Raf etiketleri</title><style>' + css + '</style></head><body>' + (zebra || rulo ? l.map(et).join('') : '<div class="sayfa">' + l.map(et).join('') + '</div>') +
       '<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>';
     var w = window.open('', '_blank');
     if(!w){ warnToast('Açılır pencere engellendi — tarayıcıda bu siteye izin ver'); return; }
