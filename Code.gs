@@ -6540,6 +6540,26 @@ function kasaSatirlar(ad, baslik) {
 }
 function kasaPara(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 // Bu kişinin girebileceği cariler: { kod: ad }; null = hepsi (yönetici).
+// Saha tahsilatında hangi cariler: yöneticinin atadıkları + plasiyerin kendi müşterileri + şoförün sevkiyattaki siparişlerinin carileri.
+// Plasiyer yönetimi yetkisi olan bütün carilere girebilir (plasiyer ekranındaki gibi).
+function kasaSahaIzin(auth, ben, izin) {
+  var pY = auth.permissions, b = String(ben || '').toLowerCase();
+  if (pY.indexOf('plasiyer_yonetim') !== -1) return null;
+  var m = {}; Object.keys(izin || {}).forEach(function (k) { m[k] = izin[k]; });
+  try {
+    if (pY.indexOf('plasiyer') !== -1) { var at = plsAtamalar(); Object.keys(at).forEach(function (k) { if (at[k].plasiyer.toLowerCase() === b) m[k] = at[k].ad; }); }
+    if (pY.indexOf('sevkiyat') !== -1 || pY.indexOf('siparis_hazirla') !== -1) {
+      var bugun = ekipBugun(), sinir = ekipGunEkle(bugun, -3), hz = hzHarita();
+      plsOkuDan('PlasiyerBelge', 3, function (v) { return plsTarih(v) >= ekipGunEkle(bugun, -30); }).forEach(function (r) {
+        var h = hz[String(r[0])]; if (!h || h.durum !== 'teslim') return;
+        var sv = (h.ek && h.ek.sevk) || {};
+        if (sv.durum === 'edildi' && String(sv.zaman || '').slice(0, 10) < sinir) return;   // teslimden sonra 3 gün tahsilat alınabilir
+        var bn = plsBelgeNesne(r, false); if (bn.cariKod) m[bn.cariKod] = bn.cariAd || m[bn.cariKod] || '';
+      });
+    }
+  } catch (e) { gunlukYaz('kasa', ben, 'Saha cari listesi: ' + e, true); }
+  return m;
+}
 function kasaIzinli(auth, ben) {
   if (auth.role === 'yonetici') return null;
   var m = {}, b = String(ben || '').trim().toLowerCase();
@@ -6599,10 +6619,14 @@ function kasaTahsilat(p, callback) {
   var auth = kimlikOnbellek(p.user, p.pass);
   if (!auth.ok) return outJson({ status: 'error', kimlik: true, message: 'Giriş gerekli — çıkış yapıp tekrar giriş yap' }, callback);
   var ben = String(p.user || '').trim(), yon = auth.role === 'yonetici', muhasebe = yon || auth.permissions.indexOf('rapor') !== -1;
-  var kasa = yon || auth.permissions.indexOf('kasa_tahsilat') !== -1;
+  var kasaYetki = yon || auth.permissions.indexOf('kasa_tahsilat') !== -1;
+  // SAHA tahsilatı: plasiyer ve sevkiyat (şoför) müşteride makbuzla tahsilat alır; kasa makbuzuyla aynı kayıt, "Saha" sıra numarası.
+  var pY = auth.permissions, saha = !kasaYetki && (pY.indexOf('plasiyer') !== -1 || pY.indexOf('plasiyer_yonetim') !== -1 || pY.indexOf('sevkiyat') !== -1);
+  var kasa = kasaYetki || saha;
   var ne = String(p.ne || 'cariler');
   if (!kasa && !(muhasebe && (ne === 'liste' || ne === 'isle'))) return outJson({ status: 'error', message: 'Kasa Tahsilat yetkin yok — yöneticinden iste' }, callback);
   var izin = kasa ? kasaIzinli(auth, ben) : {};
+  if (izin !== null && saha) izin = kasaSahaIzin(auth, ben, izin);
   var izinVar = function (kod) { return izin === null || Object.prototype.hasOwnProperty.call(izin, kod); };
   var cariKod = String(p.cariKod || '').trim().substring(0, 80);
   if (ne === 'cariler') {
@@ -6629,7 +6653,7 @@ function kasaTahsilat(p, callback) {
     if (!(tutar > 0) || tutar > 10000000) return outJson({ status: 'error', message: 'Tutar geçersiz' }, callback);
     if (!kasaYontemGecerli(yontem)) return outJson({ status: 'error', message: yontem === 'Yemek çeki' ? 'Yemek çekinin firmasını seç' : 'Ödeme şeklini seç' }, callback);
     if (teslim.length < 2) return outJson({ status: 'error', message: 'Parayı teslim edenin adını yaz' }, callback);
-    var kasaAd = String(p.kasa || '').trim();
+    var kasaAd = saha ? 'Saha' : String(p.kasa || '').trim();
     if (KASA_ADLAR.indexOf(kasaAd) === -1) return outJson({ status: 'error', message: 'Bu cihazın kasasını seç (Kasa 1, Kasa 2…)' }, callback);
     var lock = LockService.getScriptLock();
     try { lock.waitLock(20000); } catch (le) { return outJson({ status: 'error', message: 'Sunucu meşgul, tekrar dene' }, callback); }

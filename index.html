@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 321</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 322</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -648,7 +648,7 @@
       <button type="button" class="menuBtn hidden" id="menuHareketBtn"><span class="menuIcon">🔁</span><span>Ürün Hareketleri<span class="menuSub">Kimden kaça geldi, kime satıldı</span></span></button>
       <button type="button" class="menuBtn hidden" id="menuStokHrkBtn"><span class="menuIcon">📦</span><span>Stok Hareketleri<span class="menuSub">Ürünün tüm giriş/çıkışları, fatura ve fiş detayı</span></span></button>
       <button type="button" class="menuBtn hidden" id="menuCariHrkBtn"><span class="menuIcon">📒</span><span>Cari Hareketleri<span class="menuSub">Cari ekstresi: borç, alacak, bakiye</span></span></button>
-      <button type="button" class="menuBtn hidden" id="menuKasaBtn"><span class="menuIcon">💵</span><span>Kasa Tahsilat<span class="menuSub">Veresiye carinin ödemesi, makbuz, bakiye</span></span></button>
+      <button type="button" class="menuBtn hidden" id="menuKasaBtn"><span class="menuIcon">💵</span><span>Tahsilat Makbuzu<span class="menuSub">Kasada ya da müşteride (sevkiyat / plasiyer) tahsilat, makbuz, bakiye</span></span></button>
       <button type="button" class="menuBtn hidden" id="menuKarlilikBtn"><span class="menuIcon">💹</span><span>Kârlılık<span class="menuSub">Para kazandıran / sürüm ürünleri, enflasyon</span></span></button>
       <button type="button" class="menuBtn hidden" id="menuTedarikBtn"><span class="menuIcon">🛒</span><span>Tedarikçi Siparişi<span class="menuSub">Azalan ürünler, son fatura, ne kadar alınmalı</span></span></button>
     </div>
@@ -1641,6 +1641,7 @@
 
 <script src="barkod-teyit.js?v=256"></script>
 <script src="ean-kurtar.js?v=310"></script>
+<script src="bt-yazici.js?v=239"></script>
 <script>
 (function(){
   "use strict";
@@ -4513,7 +4514,7 @@
       for(i = 0; i < n; i++){ g = (gri[i] - lo) * k; g = g < 0 ? 0 : g > 255 ? 255 : g; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = g; }
       t.x.putImageData(img, 0, 0);
     }
-    // KURTARMA MOTORU (build 321, ean-kurtar.js): ZBar/ML Kit'in okuyamadığı EAN-13/UPC barkodlar —
+    // KURTARMA MOTORU (build 322, ean-kurtar.js): ZBar/ML Kit'in okuyamadığı EAN-13/UPC barkodlar —
     // kalın/taşmış çubuk, yaldızlı-buruşuk folyo, barkodun hemen yanında yazı/desen (sessiz bölge yok).
     // Kenardan kenara ölçer; çubuk şişmesinden etkilenmez. Güvence: koruma çizgileri + parite + sağlama hanesi
     // + aynı karede ≥2 tarama çizgisi + ARDIŞIK 2 KAREDE aynı sonuç. Tutmazsa hiçbir şey dönmez.
@@ -5906,7 +5907,30 @@
   var KASA_YEMEK_V = ['Sodexo', 'Multinet', 'Ticket', 'Setcard', 'iWallet', 'Metropol', 'Token Flex'];
   var kasa = { sekme: 'cari', cariler: null, hepsi: false, yontemler: [], muhasebe: false, ara: '', cari: null, form: null, son: null, liste: null, filtre: 'bugun', acik: {}, yetki: null, yKisi: '', yAra: '', yDegisti: false, yuk: false, hata: '' };
   var kasaEl = document.getElementById('kasaScreen'), kasaBodyEl = document.getElementById('kasaBody');
-  function canSeeKasa(){ return hasPerm('kasa_tahsilat') || hasPerm('rapor'); }
+  // Saha: plasiyer / şoför müşteride makbuzla tahsilat alır (kasa makbuzuyla aynı kayıt, "Saha" sıra numarası).
+  function kasaSahaMi(){ return !hasPerm('kasa_tahsilat') && (hasPerm('plasiyer') || hasPerm('plasiyer_yonetim') || hasPerm('sevkiyat')); }
+  function kasaGirer(){ return hasPerm('kasa_tahsilat') || kasaSahaMi(); }
+  function canSeeKasa(){ return kasaGirer() || hasPerm('rapor'); }
+  // plasiyer.html / hazirla.html (çerçeve) içinden: belli bir carinin tahsilat ekranını aç
+  window.mkTahsilatYetki = function(){ return kasaGirer(); };
+  window.mkTahsilatAc = function(kod){
+    if(!kasaGirer()){ warnToast('Tahsilat yetkin yok — yöneticinden iste'); return; }
+    kasaAc(); kasa.sekme = 'cari'; kasaSekmeCiz();
+    if(kod) kasaCariAc(String(kod));
+  };
+  // 🔵 Mobil termal yazıcı (Bluetooth): makbuz resme çevrilip yazıcıya gider. Android Chrome / Play uygulaması.
+  function kasaBtVar(){ return !!(window.BtYazici && BtYazici.destekli()); }
+  function kasaBtTercih(){ try { var v = localStorage.getItem('mkKasaBt'); return v === null ? kasaSahaMi() : v === '1'; } catch(e){ return false; } }
+  function kasaBtYazdir(t, kopya){
+    if(!kasaBtVar()){ warnToast('Bu cihazda Bluetooth yazdırma yok (Android Chrome ya da Play uygulaması gerekir)'); return; }
+    try { localStorage.setItem('mkKasaBt', '1'); } catch(e){}
+    var kap = document.getElementById('makbuzBt');
+    if(!kap){ kap = document.createElement('div'); kap.id = 'makbuzBt'; kap.setAttribute('style', 'position:fixed; left:-10000px; top:0; background:#fff;'); document.body.appendChild(kap); }
+    kap.innerHTML = kasaMakbuzHtml(t, kopya);
+    var m = kap.querySelector('.makbuz'), img = kap.querySelector('img');
+    var git = function(){ BtYazici.yazdir({ sayfalar: [m], baslik: 'Tahsilat makbuzu ' + t.no }); };
+    if(img && !img.complete){ img.onload = img.onerror = git; } else git();
+  }
   function kasaIstek(param, bitti, sure){
     var auth = currentAuth(); if(!auth){ bitti('Önce giriş yap'); return; }
     if(!navigator.onLine){ bitti('İnternet yok — tahsilat için internet gerekli'); return; }
@@ -5945,7 +5969,7 @@
     }
     kasaEl.classList.remove('hidden');
     if(kasa.sekme === 'yetki' && !(state.currentUser && state.currentUser.role === 'yonetici')) kasa.sekme = 'cari';
-    if(!hasPerm('kasa_tahsilat')) kasa.sekme = 'liste';
+    if(!kasaGirer()) kasa.sekme = 'liste';
     kasaSekmeCiz();
     if(kasa.sekme === 'cari' && !kasa.cariler) kasaCarilerGetir(); else if(kasa.sekme === 'liste') kasaListeGetir(); else kasaCiz();
   }
@@ -5957,7 +5981,7 @@
   }
   function kasaSekmeCiz(){
     var l = [];
-    if(hasPerm('kasa_tahsilat')) l.push(['cari', '👥 Cariler']);
+    if(kasaGirer()) l.push(['cari', '👥 Cariler']);
     l.push(['liste', '🧾 Tahsilatlar']);
     if(state.currentUser && state.currentUser.role === 'yonetici') l.push(['yetki', '🔐 Cari yetkileri']);
     document.getElementById('kasaSekmeler').innerHTML = l.map(function(x){ return '<button type="button" class="hrkSekme' + (kasa.sekme === x[0] ? ' on' : '') + '" data-kasasekme="' + x[0] + '" style="padding:9px 4px; font-size:13px;">' + x[1] + '</button>'; }).join('');
@@ -6076,6 +6100,7 @@
         (t.durum === 'iptal' ? '<br><span style="color:var(--red);">İptal: ' + escapeHtml(t.iptalEden) + ' — ' + escapeHtml(t.iptalNeden) + '</span>' : '') + '</div>' +
         '<div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">' +
         '<button type="button" class="geriBtn" data-kasayaz="' + escapeHtml(t.id) + '" style="margin:0;">🖨️ ' + (t.durum === 'iptal' ? 'Yazdır' : 'Kopya yazdır') + '</button>' +
+        (kasaBtVar() ? '<button type="button" class="geriBtn" data-kasabt="' + escapeHtml(t.id) + '" style="margin:0;">🔵 Mobil yazıcı</button>' : '') +
         '<button type="button" class="geriBtn" data-kasagonder="' + escapeHtml(t.id) + '" style="margin:0;">📡 Kasa yazıcısına</button>' +
         (kasa.muhasebe && t.durum === 'aktif' && t.erpDurum === 'bekliyor' ? '<button type="button" class="geriBtn" data-kasaisle="' + escapeHtml(t.id) + '" style="margin:0; color:var(--green);">✔ ERP\'ye işlendi</button>' : '') +
         (kasa.muhasebe && t.erpDurum === 'erp_elle' ? '<button type="button" class="geriBtn" data-kasaislegeri="' + escapeHtml(t.id) + '" style="margin:0;">↩ İşareti geri al</button>' : '') +
@@ -6127,8 +6152,9 @@
     if(kasa.yDegisti) h += '<button type="button" class="btn-main" data-kasaykaydet="1" style="margin-top:12px;">💾 ' + escapeHtml(kasa.yKisi) + ' için kaydet</button>';
     return h;
   }
-  function kasaCihazKasa(){ try { return localStorage.getItem('mkKasaAdi') || ''; } catch(e){ return ''; } }
+  function kasaCihazKasa(){ if(kasaSahaMi()) return 'Saha'; try { return localStorage.getItem('mkKasaAdi') || ''; } catch(e){ return ''; } }
   function kasaCihazKasaHtml(){
+    if(kasaSahaMi()) return '<div class="hint" style="margin:0 0 8px;">🚚 Saha makbuzu — sıra numarası SAHA-000001, 000002… Makbuz mobil yazıcıdan (🔵 Bluetooth) basılır.</div>';
     var k = kasaCihazKasa(), l = (kasa.kasalar && kasa.kasalar.length) ? kasa.kasalar : ['Kasa 1', 'Kasa 2', 'Kasa 3', 'Kasa 4', 'Ofis', 'Saha'];
     if(k && !kasa.kasaDegistir) return '<div class="hint" style="margin:0 0 8px;">🧾 Bu cihaz: <b>' + escapeHtml(k) + '</b> — makbuzlar bu kasanın sıra numarasıyla kesilir · <a href="#" data-kasakasadegis="1">değiştir</a></div>';
     return '<div class="chSatir" style="border-left:4px solid var(--amber);"><div style="font-weight:800; margin-bottom:6px;">🧾 Bu cihaz hangi kasada?</div><div class="kasaYontem">' +
@@ -6209,7 +6235,8 @@
     var t = kasa.son;
     return '<div class="chSatir" style="border-left:4px solid var(--green);"><b>✅ Tahsilat kaydedildi: ' + escapeHtml(t.no) + '</b><div class="hint" style="margin:4px 0 0;">Muhasebeye e-posta gitti. ERP\'ye muhasebe işler; işlenince burada "ERP\'de" görünür.</div></div>' +
       '<div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0;"><button type="button" class="btn-main" data-kasayaz="' + escapeHtml(t.id) + '" style="flex:2; padding:13px;">🖨️ Makbuzu yazdır</button>' +
-      '<button type="button" class="geriBtn" data-kasagonder="' + escapeHtml(t.id) + '" style="flex:1; margin:0; justify-content:center;">📡 Kasa yazıcısına</button>' +
+      (kasaBtVar() ? '<button type="button" class="btn-main" data-kasabt="' + escapeHtml(t.id) + '" style="flex:2; padding:13px; background:#1f6feb;">🔵 Mobil yazıcı</button>' : '') +
+      (kasaSahaMi() ? '' : '<button type="button" class="geriBtn" data-kasagonder="' + escapeHtml(t.id) + '" style="flex:1; margin:0; justify-content:center;">📡 Kasa yazıcısına</button>') +
       '<button type="button" class="geriBtn" data-kasayeni="1" style="flex:1; margin:0; justify-content:center;">➕ Yeni tahsilat</button></div>' + kasaYzSecimHtml() +
       '<div class="makbuzOnizleme">' + kasaMakbuzHtml(t, false) + '</div>' +
       '<div class="hint">Kasa bilgisayarında yazdır penceresinde termal yazıcıyı bir kez seçmen yeter; Chrome sonraki sefer onu hatırlar.</div>';
@@ -6230,9 +6257,10 @@
   });
   kasaEl.addEventListener('change', function(e){ if(e.target.id === 'kasaOtoYaz'){ try { localStorage.setItem('mkKasaOtoYaz', e.target.checked ? '1' : '0'); } catch(er){} } });
   kasaEl.addEventListener('click', function(e){
-    var t0 = e.target.closest('[data-kasakasasec],[data-kasakasadegis],[data-kasagonder],[data-kasayzsec]');
+    var t0 = e.target.closest('[data-kasakasasec],[data-kasakasadegis],[data-kasagonder],[data-kasayzsec],[data-kasabt]');
     if(t0){
       e.preventDefault();
+      if(t0.hasAttribute('data-kasabt')){ var tb = kasaTahBul(t0.getAttribute('data-kasabt')); if(tb) kasaBtYazdir(tb, !(kasa.son && kasa.son.id === tb.id)); return; }
       if(t0.hasAttribute('data-kasakasasec')){ try { localStorage.setItem('mkKasaAdi', t0.getAttribute('data-kasakasasec')); } catch(er){} kasa.kasaDegistir = false; if(kasa.form) kasa.form.hata = ''; kasaCiz(); return; }
       if(t0.hasAttribute('data-kasakasadegis')){ kasa.kasaDegistir = true; kasaCiz(); return; }
       if(t0.hasAttribute('data-kasagonder')){ kasaYaziciyaGonder(t0.getAttribute('data-kasagonder'), ''); return; }
@@ -6272,7 +6300,7 @@
         if(err){ F.hata = err + ' — tekrar bas (çift kayıt olmaz)'; kasaCiz(); return; }
         kasa.son = d.tahsilat; kasa.form = null; kasa.liste = null; kasaCiz(); kasaBodyEl.scrollTop = 0;
         successToast('Tahsilat kaydedildi: ' + d.tahsilat.no);
-        if(kasaOtoYazdir()) kasaYazdir(d.tahsilat, !!d.tekrar);
+        if(kasaOtoYazdir()){ if(kasaBtVar() && kasaBtTercih()) kasaBtYazdir(d.tahsilat, !!d.tekrar); else kasaYazdir(d.tahsilat, !!d.tekrar); }
       }, 60000);
       return;
     }

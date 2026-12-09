@@ -318,6 +318,7 @@
         <button type="button" class="ana" id="mpSiparis">🛒 Sipariş Al</button>
         <button type="button" id="mpArac">🚚 Araçtan Satış</button>
       </div>
+      <button type="button" class="yesil tam gizli" id="mpMakbuz" style="margin-top:8px;">🧾 Tahsilat al · makbuz kes</button>
       <button type="button" class="yesil tam" id="mpTahsilat" style="margin-top:8px;">💵 Tahsilat Notu</button>
       <div id="mpRisk" style="margin-top:12px;"></div>
       <div id="mpBugun" style="margin-top:8px;"></div>
@@ -862,6 +863,7 @@
     $('mpBugun').innerHTML = (bugunkuler.length ? '<div class="ipucu"><b>Bugün bu müşteri:</b> ' + bugunkuler.map(function(x){
       return x.tur === 'tahsilat' ? 'tahsilat ' + tl(x.tutar) : (x.cesit === 'arac' ? 'araç satışı ' : 'sipariş ') + tl(x.toplam);
     }).join(' · ') + '</div>' : '') + (bekleyenOzet(kod) ? '<div class="bant sari" style="margin-top:8px;">' + bekleyenOzet(kod) + '</div>' : '');
+    $('mpMakbuz').classList.toggle('gizli', !makbuzVar());
     perdeAc('musteriPerde');
     // Son satış fiyatlarını arka planda tazele (siparişte hazır olsun).
     sonFiyatCek(kod);
@@ -880,6 +882,9 @@
   $('mpSiparis').addEventListener('click', function(){ perdeKapat('musteriPerde'); belgeAc('siparis', seciliMusteri); });
   $('mpArac').addEventListener('click', function(){ perdeKapat('musteriPerde'); belgeAc('arac', seciliMusteri); });
   $('mpTahsilat').addEventListener('click', function(){ perdeKapat('musteriPerde'); tahsilatAc(seciliMusteri); });
+  // Makbuzlu tahsilat (uygulama içinde): kasa makbuzuyla aynı kayıt, "Saha" sıra no; mobil Bluetooth yazıcıdan basılır.
+  function makbuzVar(){ try { return window.parent && window.parent !== window && typeof window.parent.mkTahsilatAc === 'function' && window.parent.mkTahsilatYetki && window.parent.mkTahsilatYetki(); } catch(e){ return false; } }
+  $('mpMakbuz').addEventListener('click', function(){ var m = seciliMusteri; perdeKapat('musteriPerde'); try { window.parent.mkTahsilatAc(m.kod, m.ad); } catch(e){ toast('Tahsilat ekranı açılamadı', 'hata'); } });
 
   // ---------- 📷 Listeden sipariş: fotoğraf / ekran görüntüsü / metin → ürün eşleştirme ----------
   // Okuma (OCR) telefonda Tesseract ile yapılır: ücretsiz, anahtar gerekmez, fotoğraf hiçbir yere gönderilmez.

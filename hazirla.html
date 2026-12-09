@@ -611,6 +611,9 @@
         (kontrolEdebilir() ? '<button type="button" class="yesil" id="dKontrol" style="padding:14px;">🔍 Kontrol et ve teslim al</button>' : '<button type="button" disabled>🔍 Başkası kontrol etmeli</button>') + '</div>');
       if(S.yonetim) a.push('<div class="satirlar" style="margin-top:8px;"><button type="button" class="kucuk" id="dGeri">↩️ Yeniden aç</button><button type="button" class="kucuk" id="dTeslim">Kontrolsüz teslim (yönetim)</button></div>');
     } else if(h.durum === 'teslim'){
+      // 💵 Müşteride tahsilat: makbuz kesilir, mobil (Bluetooth) yazıcıdan basılır. Uygulama içinde açıksa.
+      if(window.parent && window.parent !== window && typeof window.parent.mkTahsilatAc === 'function' && window.parent.mkTahsilatYetki && window.parent.mkTahsilatYetki())
+        a.push('<button type="button" class="yesil tam" id="dTahsilat" style="margin-bottom:8px; padding:13px;">💵 Tahsilat al · makbuz kes</button>');
       if(sv2.durum === 'edildi') a.push('<button type="button" class="tam" id="dYazdir">🖨️ Sevk fişi</button>');
       else {
         a.push('<div class="satirlar"><button type="button" id="dYazdir" style="flex:0 0 auto;">🖨️</button>' +
@@ -801,6 +804,7 @@
       if(alan === null) return;
       islem(b, { action:'hazirla_teslim', id: id, teslimAlan: alan.trim() }, '🚚 Sevkiyata geçti (kontrolsüz)', function(){ siparisAc(id); });
     }
+    if(b.id === 'dTahsilat'){ try { window.parent.mkTahsilatAc(S.belge.cariKod, S.belge.cariAd); } catch(e){ toast('Tahsilat ekranı açılamadı', 'hata'); } return; }
     if(b.id === 'dYolda') islem(b, { action:'hazirla_sevk', id: id, adim: 'yolda' }, '🚛 Yola çıktı', function(){ siparisAc(id); });
     if(b.id === 'dEdildi' || b.id === 'dEdilemedi'){
       svAdim = b.id === 'dEdildi' ? 'edildi' : 'edilemedi';
