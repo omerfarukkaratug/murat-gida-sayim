@@ -1134,7 +1134,7 @@ function baskiAjanAl(bilgisayar, yazicilarJson, callback, durumlarJson, surum) {
       if (String(ir[j][6]) !== 'bekliyor' || !benim[String(ir[j][3])]) continue;
       isheet.getRange(j + 2, 7, 1, 3).setNumberFormat('@').setValues([['basiliyor', '', baskiZaman()]]);
       // İşin verisi de aynı yanıtla gider (veri): baskı programı sayfaya doğrudan verir, sayfa sunucuya ikinci kez sormaz.
-      var ayar = {}, veri = ''; try { var hv = JSON.parse(String(ir[j][9])) || {}; ayar = hv.ayar || {}; veri = JSON.stringify({ status: 'ok', liste: hv.liste || [], ayar: ayar, makbuz: hv.makbuz || null }); } catch (pe) { ayar = {}; veri = ''; }
+      var ayar = {}, veri = ''; try { var hv = JSON.parse(String(ir[j][9])) || {}; ayar = hv.ayar || {}; veri = JSON.stringify({ status: 'ok', liste: hv.liste || [], ayar: ayar, makbuz: hv.makbuz || null, raf: hv.raf || null }); } catch (pe) { ayar = {}; veri = ''; }
       return outJson({ status: 'ok', is: { id: String(ir[j][0]), windowsAdi: benim[String(ir[j][3])], bicim: String(ir[j][4]), ayar: ayar, veri: veri } }, callback);
     }
     return outJson({ status: 'ok', is: null }, callback);
@@ -1144,7 +1144,7 @@ function baskiAjanVeri(id, callback) {
   var ir = baskiSatirlar(baskiSayfa(BASKI_IS_SEKME, BASKI_IS_BASLIK), 10);
   for (var j = ir.length - 1; j >= 0; j--) {
     if (String(ir[j][0]) !== String(id)) continue;
-    try { var v = JSON.parse(String(ir[j][9])); return outJson({ status: 'ok', liste: v.liste || [], ayar: v.ayar || {}, makbuz: v.makbuz || null }, callback); }
+    try { var v = JSON.parse(String(ir[j][9])); return outJson({ status: 'ok', liste: v.liste || [], ayar: v.ayar || {}, makbuz: v.makbuz || null, raf: v.raf || null }, callback); }
     catch (e) { return outJson({ status: 'error', message: 'İş verisi okunamadı' }, callback); }
   }
   return outJson({ status: 'error', message: 'İş bulunamadı' }, callback);
@@ -4311,6 +4311,26 @@ function urunYeri(p, callback) {
       if (ekle.length) sh2.getRange(sh2.getLastRow() + 1, 1, ekle.length, URUN_YERI_BASLIK.length).setNumberFormat('@').setValues(ekle);
       return outJson({ status: 'ok', yerler: sonuc }, callback);
     } finally { kl2.releaseLock(); }
+  }
+  if (ne === 'yazicilar') {   // raf etiketi için: baskı programının bildirdiği yazıcılar (açık olanlar önce)
+    var yl = baskiYazicilar().filter(function (y) { return !y.gizli; }).map(function (y) { return [y.kimlik, y.ad, y.konum, y.cevrimici]; });
+    yl.sort(function (a, b) { return (b[3] ? 1 : 0) - (a[3] ? 1 : 0); });
+    return outJson({ status: 'ok', yazicilar: yl }, callback);
+  }
+  if (ne === 'raf_bas') {   // raf etiketlerini baskı programına iş olarak gönder (Zebra rulo / 58x40 / A4); sayfa etiket.html'de çizilir
+    var yz = baskiYazicilar().filter(function (y) { return y.kimlik === String(p.yazici || ''); })[0];
+    if (!yz) return outJson({ status: 'error', message: 'Yazıcı bulunamadı' }, callback);
+    var et = []; try { et = JSON.parse(String(p.etiketler || '[]')); } catch (e) { et = []; }
+    et = et.slice(0, 300).map(function (x) { return [String(x[0]).substring(0, 8), String(x[1]).substring(0, 12), String(x[2]).substring(0, 70), Number(x[3]) || 0, String(x[4] || '').substring(0, 20), Number(x[5]) || 1]; });
+    if (!et.length) return outJson({ status: 'error', message: 'Etiket yok' }, callback);
+    var tur = ['rulo', 'zebra', 'a4'].indexOf(String(p.tur)) !== -1 ? String(p.tur) : 'rulo';
+    var isId = 'RF' + Utilities.getUuid().replace(/-/g, '').substring(0, 20), z = baskiZaman();
+    // biçim "makbuz": baskı programı PDF'i ölçeklemeden, kâğıt boyunu sayfadan alarak basar (rulo için uygun)
+    var veriR = JSON.stringify({ liste: [], ayar: { bicim: 'makbuz' }, raf: { e: et, tur: tur } });
+    var bsh = baskiSayfa(BASKI_IS_SEKME, BASKI_IS_BASLIK);
+    bsh.getRange(bsh.getLastRow() + 1, 1, 1, 10).setNumberFormat('@').setValues([[isId, z, ben.substring(0, 60), yz.kimlik, 'makbuz', String(et.length), yz.mod === 'manuel' ? 'onay_bekliyor' : 'bekliyor', '', z, veriR]]);
+    var fazla = bsh.getLastRow() - 1 - BASKI_IS_SAKLA; if (fazla > 0) bsh.deleteRows(2, fazla);
+    return outJson({ status: 'ok', isId: isId, cevrimici: yz.cevrimici, yazici: yz.ad }, callback);
   }
   if (ne === 'raftan_cikar') {   // raf kontrolü: "burada yok" denen ürünler raftan çıkar
     var kod3 = String(p.kod || ''), ank = []; try { ank = JSON.parse(String(p.anahtarlar || '[]')); } catch (e) { ank = []; }

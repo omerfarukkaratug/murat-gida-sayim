@@ -4265,6 +4265,36 @@
     var img = el.querySelector('img');
     if(img && !img.complete){ var tm = setTimeout(bitir, 3000); img.onload = img.onerror = function(){ clearTimeout(tm); bitir(); }; } else bitir();
   }
+  // ---- 📍 Raf etiketleri: e = [[kod, alan, ad, kat, tip, katSayısı], ...]; tur: rulo (58 mm, kesim çizgili) / zebra (58x40) / a4 (3x8) ----
+  function rafEtiketSayfasi(e, tur, svgFn){
+    var et = function(x){
+      var k = Number(x[3]) || 0, kod = 'RAF-' + String(x[0]).replace('-', '') + (k ? 'K' + k : '');
+      return '<div class="rfEt' + (k ? ' katli' : '') + '"><div class="rfUst"><span class="rfKod">' + esc(x[0]) + (k ? '<span class="rfKat">' + k + '. KAT</span>' : '') + '</span><span class="rfTr">' + esc(String(x[1]).toLocaleUpperCase('tr-TR')) + '</span></div>' +
+        '<div class="rfAd">' + esc(x[2]) + (k || tur === 'rulo' ? '' : ' <span style="font-weight:400;">· ' + esc(x[4] || 'Raf') + ', ' + (Number(x[5]) || 1) + ' kat</span>') + '</div><div class="rfBk">' + svgFn(kod) + '</div><div class="rfAlt">' + esc(kod) + ' · KRT Saha</div></div>';
+    };
+    var css = '.rfEt,.rfEt *{box-sizing:border-box;margin:0;padding:0;} .rfEt{font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff;display:flex;flex-direction:column;justify-content:space-between;padding:2mm 3mm;overflow:hidden;}' +
+      '.rfUst{display:flex;justify-content:space-between;align-items:baseline;} .rfKod{font-size:26pt;font-weight:900;letter-spacing:.5px;white-space:nowrap;} .katli .rfKod{font-size:21pt;} .rfKat{display:inline-block;white-space:nowrap;font-size:12pt;margin-left:2mm;border:1.2px solid #000;padding:0 1.5mm;border-radius:2mm;vertical-align:middle;} .rfTr{white-space:nowrap;font-size:8pt;font-weight:800;border:1px solid #000;padding:0 3px;border-radius:2px;}' +
+      '.rfAd{font-size:9pt;font-weight:700;line-height:1.15;max-height:2.4em;overflow:hidden;} .rfBk{height:11mm;} .rfBk svg{width:100%;height:100%;display:block;} .rfAlt{font-size:6.5pt;text-align:center;}';
+    var sayfa, govde;
+    if(tur === 'rulo'){
+      css += '.rfSerit{width:58mm;padding-top:3mm;background:#fff;} .rfEt{width:58mm;height:32mm;padding:1.5mm 3mm 2mm;border-bottom:0.35mm dashed #000;} .rfEt:last-child{border-bottom:0;} .rfKod{font-size:22pt;} .katli .rfKod{font-size:18pt;} .rfKat{font-size:11pt;} .rfBk{height:10mm;}';
+      sayfa = '58mm ' + (e.length * 32 + 6) + 'mm'; govde = '<div class="rfSerit">' + e.map(et).join('') + '</div>';
+    } else if(tur === 'zebra'){
+      css += '.rfEt{width:58mm;height:40mm;page-break-after:always;}'; sayfa = '58mm 40mm'; govde = e.map(et).join('');
+    } else {
+      css += '.rfSayfa{display:grid;grid-template-columns:repeat(3,64mm);grid-auto-rows:33.9mm;column-gap:2.5mm;padding:12mm 7mm;width:210mm;} .rfEt{border:0.2mm dashed #bbb;}';
+      sayfa = 'A4 portrait'; govde = '<div class="rfSayfa">' + e.map(et).join('') + '</div>';
+    }
+    return { css: css, govde: govde, sayfa: sayfa };
+  }
+  function isRafCiz(r){
+    window.MB_MAKBUZ = true;   // etiket biçim çizimi sayfayı silmesin
+    var s = rafEtiketSayfasi(r.e || [], r.tur || 'rulo', function(b){ return barkodSvg(b); });
+    document.documentElement.style.background = '#fff'; document.body.style.background = '#fff';
+    var el = $('baski'); el.style.background = '#fff'; el.innerHTML = '<style>' + s.css + '</style>' + s.govde;
+    $('sayfaBoyutu').textContent = '@page{ size:' + s.sayfa + '; margin:0; }';
+    document.title = 'HAZIR';
+  }
   if(IS_NO){
     document.title = 'BEKLIYOR';
     // Baskı programı işin verisini sayfaya doğrudan verdiyse (MK_IS_VERI) sunucuya sorulmaz: saniyeler kazanılır.
@@ -4273,6 +4303,7 @@
       var isHata = function(m){ document.title = 'HATA ' + m; sunucuSor({ action: 'baski_ajan_bitti', id: IS_NO, anahtar: IS_ANAHTAR, durum: 'hata', mesaj: m }, function(){}); };
       if(hata || !veri || veri.status !== 'ok' || !Array.isArray(veri.liste)){ isHata('iş verisi alınamadı: ' + ((veri && veri.message) || hata || '')); return; }
       if(veri.makbuz){ isMakbuzCiz(veri.makbuz); return; }   // Kasa Tahsilat makbuzu (80 mm termal)
+      if(veri.raf){ isRafCiz(veri.raf); return; }   // 📍 Raf etiketleri (uygulamanın Raflar ekranından)
       var a = veri.ayar || {};
       durum.liste = veri.liste;
       if(BICIM[a.bicim]) durum.bicim = (a.altBicim && BICIM[a.altBicim] && yaziciBicim(a.altBicim) === a.bicim) ? a.altBicim : (a.bicim === 'a5' && a.yatay) ? 'a5y' : a.bicim;

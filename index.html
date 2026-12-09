@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 331</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 332</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -6090,6 +6090,17 @@
       var L = (rafS.raflar || []).slice().sort(function(a, b){ return a[0] < b[0] ? -1 : 1; });
       if(rafS.yetki) h += '<div style="font-weight:800; font-size:12px; color:var(--muted); margin:0 0 6px;">➕ RAF EKLE — ALAN SEÇ</div><div style="display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin:0 0 12px;">' +
         RAF_ALANLAR.map(function(a){ return '<button type="button" data-rafekle="' + a[0] + '" style="margin:0; padding:9px 2px; border-radius:12px; border:1.5px solid var(--accent); background:var(--panel2); color:var(--text); font-weight:800; font-size:12px; line-height:1.25;">' + a[3] + '<br>' + a[2] + '<br><span style="font-family:var(--mono); color:var(--accent);">' + a[0] + '-001</span></button>'; }).join('') + '</div>';
+      var B = rafS.baski;
+      if(B){
+        var nE = rafEtiketListe().length, trAd = { rulo: '🧻 Rulo 58 mm', zebra: '🏷️ 58×40', a4: '🖨️ A4 3×8' }[B.tur];
+        h += '<div class="chSatir" style="border-left:5px solid var(--accent); padding:12px;"><div class="ust"><b>' + trAd + ' · ' + nE + ' etiket</b><button type="button" data-rafbaskapat="1" style="background:none; border:0; color:var(--muted); font-size:18px;">✕</button></div>' +
+          '<div style="font-weight:800; font-size:12px; color:var(--muted); margin:8px 0 6px;">📡 YAZICIYA GÖNDER (baskı programı kurulu bilgisayardaki)</div>' +
+          (B.yuk ? '<div class="hint">⏳ Yazıcılar alınıyor…</div>' : B.hata ? '<div class="hint" style="color:var(--red);">❌ ' + escapeHtml(B.hata) + '</div>' :
+            (B.yazicilar.length ? B.yazicilar.map(function(y){ return '<button type="button" data-rafbasyz="' + escapeHtml(y[0]) + '" class="geriBtn" style="margin:0 0 6px; width:100%; justify-content:space-between;"><span>' + (y[3] ? '🟢 ' : '⚪ ') + escapeHtml(y[1]) + (y[2] ? ' <span class="hint" style="margin:0;">· ' + escapeHtml(y[2]) + '</span>' : '') + '</span><span style="color:var(--accent); font-weight:800;">Gönder ›</span></button>'; }).join('')
+              : '<div class="hint">Baskı programına bağlı yazıcı yok.</div>')) +
+          '<button type="button" data-rafbascihaz="1" class="geriBtn" style="margin:6px 0 0; width:100%; justify-content:center;">📄 Bu cihazda aç (bilgisayarda Chrome\'dan yazdırmak için)</button>' +
+          '<div class="hint" style="margin:8px 0 0;">Zebra için: yazıcıyı <b>Etiket → Yazıcılar</b>\'da görünür yap; sürücüde kâğıt <b>58 mm, sürekli (continuous)</b> olmalı.</div></div>';
+      }
       var F = rafS.form;
       if(F){
         var al = rafAlan(F.on);
@@ -6131,6 +6142,28 @@
   function rafKapat(){ rafKamKapat(); rafEl.classList.add('hidden'); }
   document.getElementById('menuRafBtn').addEventListener('click', rafAc);
   // ---- Etiket baskısı ----
+  // Raf etiketi baskısı: baskı programının yazıcısına iş olarak gönder (telefondan Zebra'ya), ya da bu cihazda aç
+  function rafEtiketListe(){
+    var l0 = (rafS.raflar || []).filter(function(r){ return rafS.secili[r[0]]; }).sort(function(a, b){ return a[0] < b[0] ? -1 : 1; }), l = [];
+    l0.forEach(function(r){ var n = Number(r[4]) || 1; if(rafS.katEtiket && n > 1){ for(var k = n; k >= 1; k--) l.push([r, k]); } else l.push([r, 0]); });
+    return l.map(function(x){ var r = x[0]; return [r[0], rafAlan(r[0])[2], yerKisa(r[2]).replace(/^[DMZKI]-\d+ · /, '').replace(/^(Züccaciye|İade) \/ /, ''), x[1], r[5] || 'Raf', Number(r[4]) || 1]; });
+  }
+  function rafBaskiAc(tur){
+    rafS.baski = { tur: tur, yuk: true, yazicilar: null, hata: '' }; rafCiz();
+    rafIstek({ ne: 'yazicilar' }, function(err, d){
+      if(!rafS.baski) return;
+      rafS.baski.yuk = false; if(err) rafS.baski.hata = err; else rafS.baski.yazicilar = d.yazicilar || [];
+      rafCiz();
+    });
+  }
+  function rafBaskiGonder(yazici){
+    var B = rafS.baski, e = rafEtiketListe(); if(!B || !e.length) return;
+    rafIstek({ ne: 'raf_bas', yazici: yazici, tur: B.tur, etiketler: JSON.stringify(e) }, function(err, d){
+      if(err){ errorToast('Gönderilemedi: ' + err); return; }
+      rafS.baski = null; rafCiz();
+      successToast('📡 ' + e.length + ' etiket ' + d.yazici + ' yazıcısına gönderildi' + (d.cevrimici ? '' : ' (bilgisayar kapalı — açılınca basılır)'));
+    });
+  }
   function rafEtiketYazdir(tur){
     var l0 = (rafS.raflar || []).filter(function(r){ return rafS.secili[r[0]]; }).sort(function(a, b){ return a[0] < b[0] ? -1 : 1; });
     if(!l0.length) return;
@@ -6151,7 +6184,8 @@
         ' .et .kod{font-size:22pt;} .et.katli .kod{font-size:18pt;} .et .kat{font-size:11pt;} .et .bk{height:10mm;} .et::after{content:"✂";position:absolute;left:0.5mm;bottom:-2.3mm;font-size:8pt;background:#fff;line-height:1;} .et:last-of-type::after{content:none;}'
       : zebra ? '@page{size:58mm 40mm;margin:0;} .et{width:58mm;height:40mm;page-break-after:always;}'
              : '@page{size:A4;margin:12mm 7mm;} .sayfa{display:grid;grid-template-columns:repeat(3,64mm);grid-auto-rows:33.9mm;column-gap:2.5mm;} .et{border:0.2mm dashed #bbb;}');
-    var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Raf etiketleri</title><style>' + css + '</style></head><body>' + (zebra || rulo ? l.map(et).join('') : '<div class="sayfa">' + l.map(et).join('') + '</div>') +
+    css += '.cubuk{position:sticky;top:0;display:flex;gap:8px;padding:10px;background:#eef0f7;border-bottom:1px solid #ccc;font-family:-apple-system,Arial,sans-serif;} .cubuk button{flex:1;font-size:16px;font-weight:800;padding:12px;border-radius:10px;border:0;} .cubuk .y{background:#5546ea;color:#fff;} @media print{.cubuk{display:none !important;}}';
+    var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Raf etiketleri</title><style>' + css + '</style></head><body><div class="cubuk"><button class="y" onclick="window.print()">🖨️ Yazdır</button><button onclick="window.close()">✕ Kapat</button></div>' + (zebra || rulo ? l.map(et).join('') : '<div class="sayfa">' + l.map(et).join('') + '</div>') +
       '<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>';
     var w = window.open('', '_blank');
     if(!w){ warnToast('Açılır pencere engellendi — tarayıcıda bu siteye izin ver'); return; }
@@ -6159,7 +6193,7 @@
   }
   // ---- Olaylar ----
   rafEl.addEventListener('click', function(e){
-    var t = e.target.closest && e.target.closest('[data-rafkat],[data-raftip],[data-rafformkat],[data-rafformbolum],[data-rafformiptal],[data-rafformkaydet],[data-rafkapat],[data-rafsekme],#rafKamera,[data-rafbirak],[data-rafcikar],[data-rafcikargonder],[data-rafstokyok],[data-rafekle],[data-rafduzenle],[data-rafsil],[data-rafyazdir],[data-rafhepsisec]');
+    var t = e.target.closest && e.target.closest('[data-rafkat],[data-raftip],[data-rafformkat],[data-rafformbolum],[data-rafformiptal],[data-rafformkaydet],[data-rafkapat],[data-rafsekme],#rafKamera,[data-rafbirak],[data-rafcikar],[data-rafcikargonder],[data-rafstokyok],[data-rafekle],[data-rafduzenle],[data-rafsil],[data-rafyazdir],[data-rafhepsisec],[data-rafbasyz],[data-rafbascihaz],[data-rafbaskapat]');
     if(!t) return;
     if(t.hasAttribute('data-rafkat')){ rafS.kat = Number(t.getAttribute('data-rafkat')) || 0; rafCiz(); return; }
     var F = rafS.form;
@@ -6229,7 +6263,10 @@
       var q = normTr(rafS.ara.trim());
       (rafS.raflar || []).forEach(function(x){ if(!q || normTr(x[0] + ' ' + x[2]).indexOf(q) !== -1) rafS.secili[x[0]] = 1; }); rafCiz(); return;
     }
-    if(t.hasAttribute('data-rafyazdir')){ rafEtiketYazdir(t.getAttribute('data-rafyazdir')); return; }
+    if(t.hasAttribute('data-rafyazdir')){ rafBaskiAc(t.getAttribute('data-rafyazdir')); return; }
+    if(t.hasAttribute('data-rafbasyz')){ t.disabled = true; rafBaskiGonder(t.getAttribute('data-rafbasyz')); return; }
+    if(t.hasAttribute('data-rafbascihaz')){ var tb = rafS.baski && rafS.baski.tur; rafS.baski = null; rafCiz(); if(tb) rafEtiketYazdir(tb); return; }
+    if(t.hasAttribute('data-rafbaskapat')){ rafS.baski = null; rafCiz(); return; }
   });
   function rafFormOku(){
     var F = rafS.form; if(!F) return;
