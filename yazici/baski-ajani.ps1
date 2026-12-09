@@ -23,7 +23,7 @@ $Sumatra       = Join-Path $Klasor "SumatraPDF.exe"
 $IsKlasoru     = Join-Path $Klasor "is"
 $Profil        = Join-Path $Klasor "tarayici-profil"
 $BeklemeSn     = 3      # iki sorgu arasi bekleme
-$AjanSurum     = "172"  # sunucuya bildirilir; uygulama eski programi uyarir
+$AjanSurum     = "173"  # sunucuya bildirilir; uygulama eski programi uyarir
 Add-Type -AssemblyName System.Drawing   # Zebra etiketi goruntu olarak basilir
 # Raf etiketi (rulo): Zebra'ya surucuyu atlayarak DOGRUDAN EPL komutuyla basilir. Kagit genisligi / boyu / "surekli kagit"
 # her iste komutla soylenir; Windows'taki surucu ayarina (urun etiketinin olcusune) dokunulmaz.
@@ -55,11 +55,14 @@ public class MkHamYazici {
       BitmapData bd = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
       int stride = bd.Stride; byte[] px = new byte[stride * bmp.Height]; Marshal.Copy(bd.Scan0, px, 0, px.Length); bmp.UnlockBits(bd);
       int bpr = (wDot + 7) / 8; MemoryStream ms = new MemoryStream();
-      for (int e = 0; e < adet; e++) {
-        byte[] bas = System.Text.Encoding.ASCII.GetBytes("\r\nN\r\nq" + wDot + "\r\nQ" + hDot + "," + (surekli ? "0" : "24") + "\r\nZT\r\nGW0,0," + bpr + "," + hDot + ",");
+      // Surekli rulo: 4'er etiket tek form olarak basilir (her formdan sonra yazici kesme yerine ilerler; etiket aralari bosa uzamasin)
+      int grup = surekli ? 4 : 1;
+      for (int e = 0; e < adet; e += grup) {
+        int k = Math.Min(grup, adet - e), boy = hDot * k;
+        byte[] bas = System.Text.Encoding.ASCII.GetBytes("\r\nN\r\nJF\r\nq" + wDot + "\r\nQ" + boy + "," + (surekli ? "0" : "24") + "\r\nZT\r\nGW0,0," + bpr + "," + boy + ",");
         ms.Write(bas, 0, bas.Length);
-        byte[] v = new byte[bpr * hDot];
-        for (int y = 0; y < hDot; y++) {
+        byte[] v = new byte[bpr * boy];
+        for (int y = 0; y < boy; y++) {
           int sy = e * hDot + y;
           for (int x = 0; x < bpr * 8; x++) {
             bool siyah = false;
