@@ -27,6 +27,9 @@
 # ---------------------- AYARLAR ----------------------
 $script:Argumanlar = @($args | ForEach-Object { ([string]$_).ToUpperInvariant().TrimStart("-") })
 $Deneme           = $script:Argumanlar -contains "DENEME"
+# ISKONTO-DENE: alis irsaliyesine yazilacak "son brut fiyat + iskontolar" hesabini son alislar uzerinde dener, ERP'ye YAZMAZ.
+$IskontoDene      = $script:Argumanlar -contains "ISKONTO-DENE"
+if ($IskontoDene) { $Deneme = $true }
 $SqlServer        = "SERVER\ERP12"
 # Bos: ERP12'nin AKTIF yil veri tabani otomatik bulunur (son 7 gunde belge girilen en yeni).
 # Elle sabitlemek icin: "ERP122025"
@@ -123,6 +126,57 @@ function Tablo($tx, $sql, $param) {
     $dt = New-Object System.Data.DataTable; [void]$da.Fill($dt); return ,$dt
 }
 function Yuvarla($x, $n) { return [Math]::Round([decimal]$x, $n, [MidpointRounding]::AwayFromZero) }
+# ALIS IRSALIYESI fiyati: bu urunun SON ALISINDAKI BRUT fiyat (KDV haric) + o alistaki ISKONTOLAR.
+# Once bu tedarikciden son alis, yoksa herhangi bir tedarikciden. Satir iskontosu ERP'deki gibi yazilir ("10", "10+5", "5.66+2.5");
+# o alista dip (fis) iskontosu da varsa satir iskontosunun sonuna eklenir (ör. "15.74+1.78"), net tutar son alistakiyle ayni cikar.
+# Iskonto metni okunamazsa ya da hesap ERP'deki net tutari tutmazsa tek bir etkin oran yazilir (net yine ayni).
+# Donus: @{ fiyat; isk (metin, bos olabilir); oran (0..1 toplam iskonto); tarih; belge } ya da $null (hic alis yok).
+function Iskonto-Oranlari($metin) {
+    $l = New-Object System.Collections.ArrayList
+    $m = ([string]$metin).Trim()
+    if (-not $m) { return ,$l }
+    foreach ($p in $m.Split("+")) {
+        $p = $p.Trim().Replace(",", ".")
+        if (-not $p) { continue }
+        $x = [decimal]0
+        if (-not [decimal]::TryParse($p, [Globalization.NumberStyles]::Number, [Globalization.CultureInfo]::InvariantCulture, [ref]$x)) { return $null }
+        if ($x -lt 0 -or $x -ge 100) { return $null }
+        if ($x -gt 0) { [void]$l.Add($x) }
+    }
+    return ,$l
+}
+function Oran-Metin($x) { return ([decimal]$x).ToString("0.####", [Globalization.CultureInfo]::InvariantCulture) }
+function Son-Alis-Iskontolu($tx, $cari, $stok, $birim) {
+    $sql = "SELECT TOP 1 d.FIYAT, d.ISKONTO, d.TUTAR, d.TOPLAM_KDV_MATRAHI, d.MIKTAR_FIS, f.FIS_ISKONTO_ORAN, f.FIS_TARIHI, f.BELGENO FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS WHERE {0} d.STOK = @s AND d.STOK_BIRIM = @u AND f.FIS_TURU IN (1, 5) AND f.AKTIF = 1 AND d.MIKTAR_FIS > 0 AND d.FIYAT > 0 ORDER BY f.FIS_TARIHI DESC, d.ID DESC"
+    $t = $null
+    if ($cari) { $t = Tablo $tx ($sql -f "f.CARI = @c AND") @{ "@c" = $cari; "@s" = $stok; "@u" = $birim } }
+    if ($t -eq $null -or $t.Rows.Count -eq 0) { $t = Tablo $tx ($sql -f "") @{ "@s" = $stok; "@u" = $birim } }
+    if ($t.Rows.Count -eq 0) { return $null }
+    $r = $t.Rows[0]
+    $fiyat = [decimal]$r.FIYAT
+    $tutar = if ($r.TUTAR -is [DBNull]) { [decimal]0 } else { [decimal]$r.TUTAR }
+    $matrah = if ($r.TOPLAM_KDV_MATRAHI -is [DBNull]) { $tutar } else { [decimal]$r.TOPLAM_KDV_MATRAHI }
+    $son = @{ fiyat = $fiyat; isk = ""; oran = [decimal]0; tarih = $r.FIS_TARIHI; belge = [string]$r.BELGENO }
+    if ($tutar -le 0) { return $son }
+    $gercek = 1 - ($matrah / $tutar)                       # o alistaki toplam iskonto (satir + dip)
+    if ($gercek -lt -0.0001) {
+        # Iskonto degil arttirim var (net brutten buyuk): iskontosuz NET fiyat yazilir.
+        $son.fiyat = Yuvarla ($matrah / [decimal]$r.MIKTAR_FIS) 4; return $son
+    }
+    if ($gercek -lt 0.00005) { return $son }               # iskontosuz
+    $satir = Iskonto-Oranlari $r.ISKONTO
+    $dip = Iskonto-Oranlari $(if ($r.FIS_ISKONTO_ORAN -is [DBNull]) { "" } else { $r.FIS_ISKONTO_ORAN })
+    $hepsi = New-Object System.Collections.ArrayList
+    if ($null -ne $satir -and $null -ne $dip) { foreach ($x in $satir) { [void]$hepsi.Add($x) }; foreach ($x in $dip) { [void]$hepsi.Add($x) } }
+    $kalan = [decimal]1; foreach ($x in $hepsi) { $kalan = $kalan * (1 - $x / 100) }
+    $metin = (($hepsi | ForEach-Object { Oran-Metin $_ }) -join "+")
+    if ($null -eq $satir -or $null -eq $dip -or $hepsi.Count -eq 0 -or [Math]::Abs((1 - $kalan) - $gercek) -gt 0.0002 -or $metin.Length -gt 25) {
+        $son.isk = Oran-Metin (Yuvarla ($gercek * 100) 4); $son.oran = $gercek
+    } else {
+        $son.isk = $metin; $son.oran = 1 - $kalan
+    }
+    return $son
+}
 function Kisalt($s, $n) { $s = [string]$s; if ($n -gt 0 -and $s.Length -gt $n) { return $s.Substring(0, $n) }; return $s }
 
 $SIP_KOLON = @("ID","SIPARIS_TURU","LOKASYON","CARI","CARI_ADRES","PROJE","BELGENO","SIPARIS_TARIHI","TERMIN_TARIHI","ISLEM_TARIHI","VADE_TARIHI",
@@ -306,14 +360,12 @@ function Irsaliye-Yaz($baglanti, $b) {
             if ($sonAlis -eq $null -or [decimal]$sonAlis -le 0) { $sonAlis = Deger $tx "SELECT SON_ALIS_FIYAT FROM dbo.STOK WHERE ID = @s AND SON_ALIS_FIYAT > 0" @{ "@s" = $stok } }
             if ($sonAlis -eq $null) { $sonAlis = [decimal]0 } else { $sonAlis = [decimal]$sonAlis }
             $satirAcik = ""
+            $iskMetin = ""; $iskOran = [decimal]0
             if ($tur -eq 5) {
-                # ALIS IRSALIYESI: son alisin NET fiyati (iskontolar dusulmus, KDV haric). Once bu tedarikciden,
-                # yoksa herhangi bir tedarikciden; hic yoksa brut son alis.
-                $netSql = "SELECT TOP 1 CAST(d.TOPLAM_KDV_MATRAHI AS decimal(18,6)) / NULLIF(d.MIKTAR_FIS, 0) FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS WHERE {0} d.STOK = @s AND d.STOK_BIRIM = @u AND f.FIS_TURU IN (1, 5) AND f.AKTIF = 1 AND d.MIKTAR_FIS > 0 AND d.FIYAT > 0 ORDER BY f.FIS_TARIHI DESC, d.ID DESC"
-                $net = $null
-                if ($cari) { $net = Deger $tx ($netSql -f "f.CARI = @c AND") @{ "@c" = $cari; "@s" = $stok; "@u" = $birim } }
-                if ($net -eq $null -or [decimal]$net -le 0) { $net = Deger $tx ($netSql -f "") @{ "@s" = $stok; "@u" = $birim } }
-                $fiyat = if ($net -ne $null -and [decimal]$net -gt 0) { Yuvarla ([decimal]$net) 4 } else { $sonAlis }
+                # ALIS IRSALIYESI: son alistaki BRUT fiyat (KDV haric) + o alistaki iskontolar (bkz. Son-Alis-Iskontolu).
+                # Hic alis yoksa stok kartindaki son alis fiyati, iskontosuz.
+                $sa = Son-Alis-Iskontolu $tx $cari $stok $birim
+                if ($sa -ne $null -and $sa.fiyat -gt 0) { $fiyat = Yuvarla $sa.fiyat 4; $iskMetin = $sa.isk; $iskOran = $sa.oran } else { $fiyat = $sonAlis }
                 $dahil = Yuvarla ($fiyat * (1 + $kdv / 100)) 4
             } elseif ($tur -eq 7) {
                 # ALISTAN IADE: bu tedarikciden EN SON gelen fiyat (net, iskontolar dusulmus, KDV haric).
@@ -355,10 +407,14 @@ function Irsaliye-Yaz($baglanti, $b) {
                     $fiyat = Yuvarla ($dahil / (1 + $kdv / 100)) 4
                 }
             }
+            # TUTAR = brut (fiyat x miktar), iskonto ayri tutulur; KDV matrahi = brut - iskonto (ERP'nin kendi alis belgeleri gibi).
             $tutar = Yuvarla ($fiyat * $miktar) 4
+            $iskTutar = Yuvarla ($tutar * $iskOran) 4
+            $matrah = $tutar - $iskTutar
             [void]$satirlar.Add(@{ stok = $stok; birim = $birim; kod = [string]$bb.Rows[0].KOD; barkod = [string]$bb.Rows[0].BARKOD; ad = [string]$r.urun_adi
                 kdv = $kdv; miktar = $miktar; fiyat = $fiyat; dahil = $dahil; tutar = $tutar; dahilTutar = (Yuvarla ($dahil * $miktar) 4)
-                kdvTutar = (Yuvarla ($tutar * $kdv / 100) 4); sonAlis = $sonAlis; acik = $satirAcik })
+                isk = $iskMetin; iskHesap = (Yuvarla ($iskOran * 100) 8); iskTutar = $iskTutar; matrah = $matrah
+                kdvTutar = (Yuvarla ($matrah * $kdv / 100) 4); sonAlis = $sonAlis; acik = $satirAcik })
         }
         # Irsaliye stogu degistirir: ERP'de karsiligi olmayan urun varsa belge YAZILMAZ (eksik irsaliye olmasin), bekler.
         if ($kartsiz.Count -gt 0) { throw "ERP'de stok karti yok / acilamadi (terazi ya da barkodsuz): $($kartsiz -join ', '). Kart acilinca aktarilir." }
@@ -369,10 +425,12 @@ function Irsaliye-Yaz($baglanti, $b) {
         $gun = $tarih.Date; $simdi = Get-Date
         $satirToplam = ($satirlar | ForEach-Object { $_.tutar } | Measure-Object -Sum).Sum
         $kdvToplam = ($satirlar | ForEach-Object { $_.kdvTutar } | Measure-Object -Sum).Sum
-        $genel = ($satirlar | ForEach-Object { $_.dahilTutar } | Measure-Object -Sum).Sum
+        $iskToplam = ($satirlar | ForEach-Object { $_.iskTutar } | Measure-Object -Sum).Sum
+        $matrahToplam = ($satirlar | ForEach-Object { $_.matrah } | Measure-Object -Sum).Sum
+        $genel = $matrahToplam + $kdvToplam
         Ekle $tx "FIS" $FIS_KOLON @{ ID = $id; FIS_TURU = $tur; LOKASYON = $lokasyon; CARI = $cari; CARI_ADRES = $adres; GONDERIM_ADRESI = $adres; PROJE = $proje
             BELGENO = $belgeNo; FIS_TARIHI = $tarih; ISLEM_TARIHI = $simdi; SEVK_TARIHI = $tarih; DOVIZ_AD = 1; DOVIZ_KUR = 1; CARI_PERSONEL = 0
-            SATIR_TOPLAM = (Yuvarla $satirToplam 2); SATIR_ISKONTO_TOPLAM = 0; FIS_ISKONTO_TOPLAM = 0; YUVARLAMA = 0; KDV_TOPLAM = (Yuvarla $kdvToplam 2)
+            SATIR_TOPLAM = (Yuvarla $satirToplam 2); SATIR_ISKONTO_TOPLAM = (Yuvarla $iskToplam 2); FIS_ISKONTO_TOPLAM = 0; YUVARLAMA = 0; KDV_TOPLAM = (Yuvarla $kdvToplam 2)
             OTV_TOPLAM = 0; TEFKIFAT_TOPLAM = 0; GENELTOPLAM = (Yuvarla $genel 2); DURUM = $true; VADE = $gun.AddDays(30); VADE_SECENEKLERI = 7
             YAZAR_KASA_NO = 0; FIS_CARIYI_ETKILERMI = $false; CARI_DOVIZ_AD = 1; CARI_DOVIZ_KUR = 1; CARI_TAKIP_SEKLI = 1; AKTIF = $true
             SEVKIYAT_YAPILSIN = $false; MOBIL_MI = $true; FIS_SEZON = 0; MARKET_KASA_TERAZI_MARKALARI = 300; FIS_BASIM_TIPI = $IrsBasim[$tur]
@@ -398,18 +456,19 @@ function Irsaliye-Yaz($baglanti, $b) {
         }
         $acikKolon = [int](Deger $tx "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('dbo.FIS_DETAY') AND name = 'ACIKLAMA'" $null) -gt 0
         $acikMaxD = if ($acikKolon) { Deger $tx "SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'FIS_DETAY' AND COLUMN_NAME = 'ACIKLAMA'" $null } else { $null }
-        $detKolon = if ($acikKolon) { $FISD_KOLON + @("ACIKLAMA") } else { $FISD_KOLON }
+        $detKolon = $FISD_KOLON + @("ISKONTO")
+        if ($acikKolon) { $detKolon = $detKolon + @("ACIKLAMA") }
         foreach ($s in $satirlar) {
             $did = [long](Deger $tx "SELECT NEXT VALUE FOR dbo.ID" $null)
             $acikDeger = if ($s.acik) { if ($acikMaxD -and [int]$acikMaxD -gt 0) { Kisalt $s.acik ([int]$acikMaxD) } else { $s.acik } } else { $null }
-            Ekle $tx "FIS_DETAY" $detKolon @{ ACIKLAMA = $acikDeger; ID = $did; FIS = $id; LOKASYON = $lokasyon; STOK = $s.stok; STOK_CINSI = 1; STOK_BIRIM = $s.birim; BARKOD = $s.barkod
+            Ekle $tx "FIS_DETAY" $detKolon @{ ACIKLAMA = $acikDeger; ISKONTO = $s.isk; ID = $did; FIS = $id; LOKASYON = $lokasyon; STOK = $s.stok; STOK_CINSI = 1; STOK_BIRIM = $s.birim; BARKOD = $s.barkod
                 DOVIZ_AD = 1; CARPAN = 1; KAB = 0; MIKTAR_FIS = $s.miktar; MIKTAR_BEDELSIZ = 0
                 MIKTAR_GIRIS = $(if ($giris) { $s.miktar } else { [decimal]0 }); MIKTAR_CIKIS = $(if ($giris) { [decimal]0 } else { $s.miktar })
-                ANLASMA_FIYAT = 0; FIYAT = $s.fiyat; DAHIL_FIYAT = $s.dahil; TUTAR = $s.tutar; DAHIL_TUTAR = $s.dahilTutar; ISKONTO_HESAP = 0
+                ANLASMA_FIYAT = 0; FIYAT = $s.fiyat; DAHIL_FIYAT = $s.dahil; TUTAR = $s.tutar; DAHIL_TUTAR = $s.dahilTutar; ISKONTO_HESAP = $s.iskHesap
                 OTV_ORAN = 0; OTV_TUTAR = 0; KDV_TOPTAN = $s.kdv; TEVKIF = 0; KUR = 1; PUAN = 0; FIYAT_FARKI = 0; SERINO_ZORUNLU = $false; FK_PERSONEL = 0
                 SATIR = 0; YEREL_KARSI_FIYAT = $s.sonAlis; BELGE_TARIHINDEKI_SON_ALIS_FIYATI = $s.sonAlis; FATRALANDIRILMIS_IRSALIYEMI = $false
-                URETILENMI = 0; FK_VERGI_MUAFIYET_KODU = 0; TOPLAM_SATIR_ISKONTOSU = 0; TOPLAM_FIS_ISKONTOSU = 0; TOPLAM_OTV = 0
-                TOPLAM_KDV_MATRAHI = $s.tutar; TOPLAM_KDV = $s.kdvTutar; TOPLAM_TEVKIF = 0; HESAPLANAN_FIYAT = $s.fiyat; PRIM = 0; FIS_DETAY_SATIR_TURU = 0
+                URETILENMI = 0; FK_VERGI_MUAFIYET_KODU = 0; TOPLAM_SATIR_ISKONTOSU = $s.iskTutar; TOPLAM_FIS_ISKONTOSU = 0; TOPLAM_OTV = 0
+                TOPLAM_KDV_MATRAHI = $s.matrah; TOPLAM_KDV = $s.kdvTutar; TOPLAM_TEVKIF = 0; HESAPLANAN_FIYAT = $s.fiyat; PRIM = 0; FIS_DETAY_SATIR_TURU = 0
                 LISTE_FIYATI = $s.fiyat; RECETE_MALIYET_ORANI = 0; RECETE = 0; PARTINO_ZORUNLU = $false; YEREL_FIYAT = $s.fiyat; FIS_TARIHI = $tarih
                 ISLENDI = $false; KOD = $s.kod; BAGLI_SATIR = 0; FIS_TURU = $tur; MASA = 0; AMBALAJ_BIRIM = $s.birim; AMBALAJ_MIKTAR = $s.miktar
                 AMBALAJ_CARPAN = 1; POS_PROMASYON = 0; POS_PROMASYON_TOPLAM = 0; FK_STOK_TEVKIF_LESTE = 0; LOKASYON_MALIYETI = 0; MALIYET_ELLE_GIRILDI = $false
@@ -421,7 +480,7 @@ function Irsaliye-Yaz($baglanti, $b) {
         if ($Deneme) {
             $tx.Rollback()
             Yaz-Log "DENEME (ERP'ye YAZILMADI): IRSALIYE tur $tur / $belgeNo / $($b.cari) / $($satirlar.Count) satir / toplam KDV dahil $(Yuvarla $genel 2)"
-            foreach ($s in $satirlar) { Yaz-Log ("   {0} {1} x {2} {3} fiyat {4} (KDV dahil {5}) {6}" -f $s.barkod, $s.ad, $s.miktar, $(if ($giris) { 'GIRIS' } else { 'CIKIS' }), $s.fiyat, $s.dahil, $s.acik) }
+            foreach ($s in $satirlar) { Yaz-Log ("   {0} {1} x {2} {3} fiyat {4} (KDV dahil {5}){6} net {7} {8}" -f $s.barkod, $s.ad, $s.miktar, $(if ($giris) { 'GIRIS' } else { 'CIKIS' }), $s.fiyat, $s.dahil, $(if ($s.isk) { " iskonto " + $s.isk } else { "" }), (Yuvarla $s.matrah 2), $s.acik) }
         } else { $tx.Commit() }
         return @{ id = $id; belge = $belgeNo; uyari = ""; satir = $satirlar.Count }
     } catch {
@@ -565,6 +624,49 @@ function Belge-Yaz($baglanti, $b) {
 
 # ---------------------------------------------------------------------
 
+# ISKONTO-DENE: son alis satirlarindan ornekler alir, "son brut fiyat + iskonto" hesabini yapar ve ERP'deki net ile karsilastirir.
+# Hicbir sey yazmaz (salt okunur islem, sonunda geri alinir). Sonuc: C:\Scripts\iskonto-dene.txt
+function Iskonto-Dene($baglanti) {
+    $tx = $baglanti.BeginTransaction()
+    $out = New-Object System.Collections.ArrayList
+    try {
+        [void]$out.Add("ISKONTO-DENE $(Get-Date -Format 'yyyy-MM-dd HH:mm')  veri tabani: $script:Database  (ERP'ye hicbir sey yazilmadi)")
+        [void]$out.Add("Her satir: urun / tedarikci -> ERP'deki son alis (brut, iskonto, net) | MK Saha'nin yazacagi (brut, iskonto, net) | fark")
+        $ornek = Tablo $tx @"
+WITH x AS (
+  SELECT d.STOK, d.STOK_BIRIM, f.CARI, s.AD AS URUN, c.AD AS CARI_AD, d.FIYAT, d.ISKONTO, f.FIS_ISKONTO_ORAN AS DIP, d.MIKTAR_FIS,
+         CAST(d.TOPLAM_KDV_MATRAHI AS decimal(18,6)) / NULLIF(d.MIKTAR_FIS, 0) AS NET,
+         CASE WHEN ISNULL(f.FIS_ISKONTO_TOPLAM, 0) <> 0 THEN 2 WHEN ISNULL(d.TOPLAM_SATIR_ISKONTOSU, 0) <> 0 THEN 1 ELSE 0 END AS TIP,
+         ROW_NUMBER() OVER (PARTITION BY d.STOK, d.STOK_BIRIM ORDER BY f.FIS_TARIHI DESC, d.ID DESC) AS SIRA,
+         f.FIS_TARIHI
+  FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS LEFT JOIN dbo.STOK s ON s.ID = d.STOK LEFT JOIN dbo.CARI c ON c.ID = f.CARI
+  WHERE f.FIS_TURU IN (1, 5) AND f.AKTIF = 1 AND d.MIKTAR_FIS > 0 AND d.FIYAT > 0 AND f.FIS_TARIHI >= DATEADD(day, -120, GETDATE())
+), y AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY TIP ORDER BY FIS_TARIHI DESC) AS TSIRA FROM x WHERE SIRA = 1)
+SELECT * FROM y WHERE (TIP = 1 AND TSIRA <= 12) OR (TIP = 2 AND TSIRA <= 6) OR (TIP = 0 AND TSIRA <= 4) ORDER BY TIP DESC, FIS_TARIHI DESC
+"@ $null
+        $hataSay = 0
+        foreach ($o in $ornek.Rows) {
+            $sa = Son-Alis-Iskontolu $tx $o.CARI $o.STOK $o.STOK_BIRIM
+            $erpNet = if ($o.NET -is [DBNull]) { [decimal]0 } else { [decimal]$o.NET }
+            if ($sa -eq $null) { [void]$out.Add("  ?? $($o.URUN): son alis bulunamadi"); $hataSay++; continue }
+            $bizNet = $sa.fiyat * (1 - $sa.oran)
+            $fark = [Math]::Abs($bizNet - $erpNet)
+            if ($fark -gt 0.01) { $hataSay++ }
+            [void]$out.Add(("  {0} {1} / {2}" -f $(if ($fark -gt 0.01) { "!!" } else { "ok" }), $o.URUN, $o.CARI_AD))
+            [void]$out.Add(("       ERP son alis: brut {0}  iskonto [{1}]{2}  net {3}" -f (Yuvarla $o.FIYAT 4), ([string]$o.ISKONTO).Trim(), $(if ($o.DIP -isnot [DBNull] -and ([string]$o.DIP).Trim()) { "  dip [" + ([string]$o.DIP).Trim() + "]" } else { "" }), (Yuvarla $erpNet 4)))
+            [void]$out.Add(("       MK Saha yazacak: brut {0}  iskonto [{1}]  net {2}   fark {3}" -f (Yuvarla $sa.fiyat 4), $sa.isk, (Yuvarla $bizNet 4), (Yuvarla $fark 4)))
+        }
+        [void]$out.Add("")
+        [void]$out.Add($(if ($hataSay -eq 0) { "SONUC: $($ornek.Rows.Count) ornegin hepsinde net fiyat ERP ile ayni." } else { "SONUC: $hataSay ornekte fark var (!! isaretli). Claude'a gonder." }))
+    } catch {
+        [void]$out.Add("HATA: $($_.Exception.Message)")
+    } finally { try { $tx.Rollback() } catch {} }
+    $metin = ($out -join "`r`n")
+    [System.IO.File]::WriteAllText("C:\Scripts\iskonto-dene.txt", $metin, [System.Text.Encoding]::UTF8)
+    Write-Host $metin
+    Write-Host ""; Write-Host "Sonuc: C:\Scripts\iskonto-dene.txt (ERP'ye hicbir sey yazilmadi)"
+}
+
 # Bir tur: buluttan bekleyen belgeleri al, ERP'ye yaz.
 function Tur-Calis {
 
@@ -584,7 +686,8 @@ function Tur-Calis {
     }
 
     $belgeler = @($is.belgeler | Where-Object { $_ })
-    if ($belgeler.Count -eq 0) { Write-Host "Aktarilacak belge yok."; return }   # sik calisir: log'a yazilmaz
+    if ($IskontoDene) { $belgeler = @() }
+    elseif ($belgeler.Count -eq 0) { Write-Host "Aktarilacak belge yok."; return }   # sik calisir: log'a yazilmaz
 
     # YARIM BELGE OLMASIN: satirlari hala sunucu kuyrugunda (buluta yazilmamis) ya da telefonda acik / onaylanmamis
     # olan belgeler bekletilir. Sunucuya sorulamazsa bu tur HIC belge yazilmaz (bir sonraki turda tekrar denenir).
@@ -637,6 +740,7 @@ function Tur-Calis {
     }
     }
     $baglanti = $script:baglanti; $Database = $script:Database
+    if ($IskontoDene) { Iskonto-Dene $baglanti; return }
     $script:TurLog = New-Object System.Collections.ArrayList
     [void]$script:TurLog.Add("$(if ($Deneme) { 'DENEME - ' })ERP veri tabani: $Database, $($belgeler.Count) belge")
     $ok = 0; $hata = 0; $yeniHata = 0
