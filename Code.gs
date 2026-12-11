@@ -6770,8 +6770,8 @@ var KASA_YEMEK_CEKI = ['Sodexo', 'Multinet', 'Ticket', 'Setcard', 'iWallet', 'Me
 function kasaYontemGecerli(y) {
   if (KASA_YONTEM.indexOf(y) !== -1) return y !== 'Yemek çeki' && y !== 'Virman';
   // Virman: başka firmanın POS'uyla çekilen tahsilat → "Virman - Firma adı"
-  var v = /^Virman - (.{2,60})$/.exec(String(y || ''));
-  if (v) return v[1].trim().length >= 2;
+  var v = /^Virman - (.{1,120}) \(([^()]{1,80})\)$/.exec(String(y || ''));
+  if (v) return !!kasaCariHarita()[v[2].trim()];   // POS'u kullanılan cari ERP'de olmalı
   var m = /^Yemek çeki - (.+)$/.exec(String(y || ''));
   return !!m && KASA_YEMEK_CEKI.indexOf(m[1]) !== -1;
 }
@@ -6905,6 +6905,12 @@ function kasaTahsilat(p, callback) {
     else Object.keys(izin).forEach(function (k) { l.push([k, (cari[k] && cari[k].ad) || izin[k], cari[k] ? cari[k].bakiye : null]); });
     return outJson({ status: 'ok', hepsi: izin === null, cariler: l, yontemler: KASA_YONTEM, yemekCeki: KASA_YEMEK_CEKI, kasalar: KASA_ADLAR, muhasebe: muhasebe }, callback);
   }
+  if (ne === 'virman_cariler') {
+    // Virman: POS'u kullanılan cari (genelde toptancı) bütün cari listesinden seçilir; bakiye yönüyle (borçlu/alacaklı olduğumuz).
+    var vc = kasaCariHarita(), vl = [];
+    Object.keys(vc).forEach(function (k) { vl.push([k, vc[k].ad, vc[k].bakiye]); });
+    return outJson({ status: 'ok', cariler: vl }, callback);
+  }
   if (ne === 'cari') {
     if (!cariKod || !izinVar(cariKod)) return outJson({ status: 'error', message: 'Bu cariye giriş yetkin yok' }, callback);
     var ek = kasaEkstre(cariKod);
@@ -6922,7 +6928,7 @@ function kasaTahsilat(p, callback) {
     var yontem = String(p.yontem || ''), teslim = String(p.teslimEden || '').trim().substring(0, 80), acik = String(p.aciklama || '').trim().substring(0, 200);
     if (!id) return outJson({ status: 'error', message: 'Kayıt kimliği yok' }, callback);
     if (!(tutar > 0) || tutar > 10000000) return outJson({ status: 'error', message: 'Tutar geçersiz' }, callback);
-    if (!kasaYontemGecerli(yontem)) return outJson({ status: 'error', message: yontem === 'Yemek çeki' ? 'Yemek çekinin firmasını seç' : /^Virman/.test(yontem) ? 'Virman: POS\'u kullanılan firmanın adını yaz' : 'Ödeme şeklini seç' }, callback);
+    if (!kasaYontemGecerli(yontem)) return outJson({ status: 'error', message: yontem === 'Yemek çeki' ? 'Yemek çekinin firmasını seç' : /^Virman/.test(yontem) ? 'Virman: POS\'u kullanılan cariyi listeden seç' : 'Ödeme şeklini seç' }, callback);
     if (teslim.length < 2) return outJson({ status: 'error', message: 'Ödeme yapanın adını yaz' }, callback);
     var kasaAd = saha ? 'Saha' : String(p.kasa || '').trim();
     if (KASA_ADLAR.indexOf(kasaAd) === -1) return outJson({ status: 'error', message: 'Bu cihazın kasasını seç (Kasa 1, Kasa 2…)' }, callback);

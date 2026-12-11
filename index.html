@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 339</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 340</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -6456,8 +6456,48 @@
   // ============================================================
   var KASA_YONTEM_V = ['Nakit', 'Kredi kartı', 'Yemek çeki', 'Havale / EFT', 'Virman', 'Çek / Senet', 'Diğer'];
   // Virman: başka firmanın (ör. toptancının) POS cihazıyla çekilen tahsilat. Kayıtta "Virman - Firma adı".
-  function kasaVirmanListe(){ try { return JSON.parse(localStorage.getItem('mkKasaVirman') || '[]'); } catch(e){ return []; } }
-  function kasaVirmanHatirla(f){ if(!f) return; var l = kasaVirmanListe().filter(function(x){ return x !== f; }); l.unshift(f); try { localStorage.setItem('mkKasaVirman', JSON.stringify(l.slice(0, 8))); } catch(e){} }
+  // POS'u kullanılan firma ERP carilerinden seçilir; bakiyesine göre "borçlu olduğumuz / alacaklı olduğumuz" ayrılır.
+  function kasaVirmanListe(){ try { return JSON.parse(localStorage.getItem('mkKasaVirman') || '[]').filter(function(x){ return x && x.kod; }); } catch(e){ return []; } }
+  function kasaVirmanHatirla(v){ if(!v || !v.kod) return; var l = kasaVirmanListe().filter(function(x){ return x.kod !== v.kod; }); l.unshift({ kod: v.kod, ad: v.ad }); try { localStorage.setItem('mkKasaVirman', JSON.stringify(l.slice(0, 8))); } catch(e){} }
+  // bakiye > 0: cari bize borçlu → ALACAKLI olduğumuz · bakiye < 0: biz ona borçluyuz → BORÇLU olduğumuz
+  function kasaVDurum(b){
+    if(b === null || b === undefined || b === '' || Math.abs(Number(b)) < 0.005) return ['Hesap kapalı', 'var(--muted)', 'kapali'];
+    return Number(b) < 0 ? ['Borçlu olduğumuz · ' + kasaTL(Math.abs(b)), 'var(--red)', 'borclu'] : ['Alacaklı olduğumuz · ' + kasaTL(Number(b)), 'var(--green)', 'alacakli'];
+  }
+  function kasaVBul(kod){ return (kasa.vCariler || []).filter(function(c){ return c[0] === kod; })[0]; }
+  function kasaVSec(c){ var F = kasa.form; if(!F || !c) return; F.virman = { kod: c[0], ad: c[1], bakiye: c[2] }; F.yontem = 'Virman - ' + c[1] + ' (' + c[0] + ')'; F.onay = false; F.hata = ''; kasaCiz(); }
+  function kasaVSonucHtml(){
+    var l = kasa.vCariler; if(!l) return '<div class="hint">⏳ Cariler yükleniyor…</div>';
+    var q = normTr((kasa.vAra || '').trim()), kel = q ? q.split(/\s+/).filter(Boolean) : [], tur = kasa.vTur || 'borclu', s = [];
+    for(var i = 0; i < l.length; i++){
+      var c = l[i], d = kasaVDurum(c[2]);
+      if(!kel.length && tur !== 'hepsi' && d[2] !== tur) continue;
+      if(kel.length){ var n = c._n || (c._n = normTr(c[1] + ' ' + c[0])), ok = true; for(var j = 0; j < kel.length; j++){ if(n.indexOf(kel[j]) === -1){ ok = false; break; } } if(!ok) continue; }
+      s.push(c);
+    }
+    s.sort(function(a, b){ return Math.abs(Number(b[2]) || 0) - Math.abs(Number(a[2]) || 0); });
+    if(!s.length) return '<div class="hint">Bulunamadı' + (kel.length ? '' : ' — adını yazıp ara') + '</div>';
+    return s.slice(0, 40).map(function(c){ var d = kasaVDurum(c[2]); return '<div class="chSatir" data-kasavcari="' + escapeHtml(c[0]) + '" style="cursor:pointer; padding:8px 12px;"><div style="font-weight:700; font-size:13.5px;">' + escapeHtml(c[1]) + ' <span class="hint" style="margin:0;">' + escapeHtml(c[0]) + '</span></div><div style="font-size:12px; font-weight:700; color:' + d[1] + ';">' + escapeHtml(d[0]) + '</div></div>'; }).join('') +
+      (s.length > 40 ? '<div class="hint">+' + (s.length - 40) + ' cari daha — adını yazarak daralt</div>' : '');
+  }
+  function kasaVirmanHtml(F){
+    if(!kasa.vCariler && !kasa.vYuk){
+      kasa.vYuk = true;
+      kasaIstek({ ne: 'virman_cariler' }, function(err, d){ kasa.vYuk = false; if(err){ kasa.vCariler = []; errorToast('Cariler alınamadı: ' + err); } else kasa.vCariler = d.cariler || []; kasaCiz(); });
+    }
+    if(F.virman){
+      var c = kasaVBul(F.virman.kod), d = kasaVDurum(c ? c[2] : F.virman.bakiye);
+      return '<label>POS\'u kullanılan cari (virman)</label><div class="chSatir" style="border-left:4px solid ' + d[1] + '; padding:8px 12px;"><div class="ust"><b>🔁 ' + escapeHtml(F.virman.ad) + '</b><button type="button" class="geriBtn" data-kasavdegis="1" style="margin:0; padding:4px 10px;">Değiştir</button></div>' +
+        '<div style="font-size:12.5px;"><span class="hint" style="margin:0;">' + escapeHtml(F.virman.kod) + '</span> · <b style="color:' + d[1] + ';">' + escapeHtml(d[0]) + '</b></div></div>';
+    }
+    var tur = kasa.vTur || 'borclu', son = kasaVirmanListe();
+    return '<label>POS\'u kullanılan cari (virman)</label>' +
+      '<div class="kasaYontem">' + [['borclu', '🔴 Borçlu olduğumuz'], ['alacakli', '🟢 Alacaklı olduğumuz'], ['hepsi', 'Tümü']].map(function(x){ return '<button type="button" data-kasavtur="' + x[0] + '" class="' + (tur === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      (son.length ? '<div class="kasaYontem" style="margin-top:6px;">' + son.map(function(v){ return '<button type="button" data-kasavcari="' + escapeHtml(v.kod) + '">🕘 ' + escapeHtml(v.ad) + '</button>'; }).join('') + '</div>' : '') +
+      '<input type="text" id="kasaVAra" placeholder="🔍 Cari adı ya da kodu" value="' + escapeHtml(kasa.vAra || '') + '" autocomplete="off" style="margin-top:6px;">' +
+      '<div id="kasaVSonuc" style="max-height:260px; overflow:auto; margin-top:6px;">' + kasaVSonucHtml() + '</div>' +
+      '<div class="hint" style="margin:4px 0 0;">Müşteri, bu carinin POS cihazıyla ödedi; para o caride. Makbuzda yazar.</div>';
+  }
   // Makbuzun altındaki KRT Saha tanıtımı (QR → krtsaha.com). Hazır çizilmiş SVG: internet/kütüphane gerekmez.
   var KRT_MAKBUZ_QR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 27 27" shape-rendering="crispEdges" style="width:18mm;height:18mm;display:block;flex:none;"><path fill="#000" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM21 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM9 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM14 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM13 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM21 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM13 3h1v1h-1zM14 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM21 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM14 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM21 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM0 8h1v1h-1zM2 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM10 8h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM16 8h1v1h-1zM19 8h1v1h-1zM22 8h1v1h-1zM24 8h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM21 9h1v1h-1zM23 9h1v1h-1zM24 9h1v1h-1zM1 10h1v1h-1zM3 10h1v1h-1zM6 10h1v1h-1zM15 10h1v1h-1zM17 10h1v1h-1zM18 10h1v1h-1zM21 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM0 11h1v1h-1zM5 11h1v1h-1zM8 11h1v1h-1zM9 11h1v1h-1zM10 11h1v1h-1zM13 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM21 11h1v1h-1zM0 12h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM16 12h1v1h-1zM18 12h1v1h-1zM19 12h1v1h-1zM24 12h1v1h-1zM2 13h1v1h-1zM3 13h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM8 13h1v1h-1zM12 13h1v1h-1zM15 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM23 13h1v1h-1zM24 13h1v1h-1zM0 14h1v1h-1zM1 14h1v1h-1zM3 14h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM10 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM16 14h1v1h-1zM18 14h1v1h-1zM21 14h1v1h-1zM22 14h1v1h-1zM24 14h1v1h-1zM3 15h1v1h-1zM4 15h1v1h-1zM10 15h1v1h-1zM11 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM21 15h1v1h-1zM0 16h1v1h-1zM1 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM9 16h1v1h-1zM13 16h1v1h-1zM14 16h1v1h-1zM16 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM20 16h1v1h-1zM23 16h1v1h-1zM8 17h1v1h-1zM13 17h1v1h-1zM14 17h1v1h-1zM16 17h1v1h-1zM20 17h1v1h-1zM24 17h1v1h-1zM0 18h1v1h-1zM1 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1zM9 18h1v1h-1zM11 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM24 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM10 19h1v1h-1zM13 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM20 19h1v1h-1zM23 19h1v1h-1zM24 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM9 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM18 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM0 21h1v1h-1zM2 21h1v1h-1zM3 21h1v1h-1zM4 21h1v1h-1zM6 21h1v1h-1zM10 21h1v1h-1zM12 21h1v1h-1zM15 21h1v1h-1zM17 21h1v1h-1zM20 21h1v1h-1zM22 21h1v1h-1zM23 21h1v1h-1zM0 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM12 22h1v1h-1zM13 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM21 22h1v1h-1zM23 22h1v1h-1zM24 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM11 23h1v1h-1zM12 23h1v1h-1zM14 23h1v1h-1zM16 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM0 24h1v1h-1zM1 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM16 24h1v1h-1zM21 24h1v1h-1zM24 24h1v1h-1z"/></svg>';
   function krtMakbuzReklam(){ return '<div style="display:flex; align-items:center; gap:8px; margin-top:2px;">' + KRT_MAKBUZ_QR + '<div style="font-size:10.5px; line-height:1.3;"><div style="font-weight:800; font-size:12px;">İşletmenizi KRT Saha ile yönetin</div>Sayım · sipariş · tahsilat · etiket · sevkiyat<br>Telefondan, her yerden.<div style="font-weight:800; font-size:12.5px; margin-top:2px;">krtsaha.com</div></div></div>'; }
@@ -6640,9 +6680,7 @@
         '<label for="kasaTutar">Tutar (TL)</label><input type="text" id="kasaTutar" class="kasaTutar" inputmode="decimal" placeholder="0,00" value="' + escapeHtml(F.tutar) + '" autocomplete="off">' +
         '<label>Ödeme şekli</label><div class="kasaYontem">' + (kasa.yontemler.length ? kasa.yontemler : KASA_YONTEM_V).map(function(y){ var on = F.yontem === y || (y === 'Yemek çeki' && /^Yemek çeki/.test(F.yontem)) || (y === 'Virman' && /^Virman/.test(F.yontem)); return '<button type="button" data-kasayontem="' + escapeHtml(y) + '" class="' + (on ? 'on' : '') + '">' + (y === 'Yemek çeki' ? '🍽️ ' : y === 'Virman' ? '🔁 ' : '') + escapeHtml(y) + '</button>'; }).join('') + '</div>' +
         (/^Yemek çeki/.test(F.yontem) ? '<label>Yemek çeki firması</label><div class="kasaYontem">' + ((kasa.yemekCeki && kasa.yemekCeki.length) ? kasa.yemekCeki : KASA_YEMEK_V).map(function(f){ var y = 'Yemek çeki - ' + f; return '<button type="button" data-kasayontem="' + escapeHtml(y) + '" class="' + (F.yontem === y ? 'on' : '') + '">' + escapeHtml(f) + '</button>'; }).join('') + '</div>' : '') +
-        (/^Virman/.test(F.yontem) ? '<label for="kasaVirman">POS\'u kullanılan firma (virman)</label><input type="text" id="kasaVirman" placeholder="Ör: Yıldız Toptan" value="' + escapeHtml(F.yontem.replace(/^Virman( - )?/, '')) + '" autocomplete="off" maxlength="60">' +
-          (kasaVirmanListe().length ? '<div class="kasaYontem" style="margin-top:6px;">' + kasaVirmanListe().map(function(f){ return '<button type="button" data-kasayontem="' + escapeHtml('Virman - ' + f) + '" class="' + (F.yontem === 'Virman - ' + f ? 'on' : '') + '">' + escapeHtml(f) + '</button>'; }).join('') + '</div>' : '') +
-          '<div class="hint" style="margin:4px 0 0;">Müşteri, bu firmanın POS cihazıyla ödedi; para o firmada. Makbuzda yazar.</div>' : '') +
+        (/^Virman/.test(F.yontem) ? kasaVirmanHtml(F) : '') +
         '<label for="kasaTeslim">Ödeme yapan (ad soyad)</label><input type="text" id="kasaTeslim" placeholder="Ör: Ahmet Yılmaz" value="' + escapeHtml(F.teslim) + '" autocomplete="off">' +
         '<label for="kasaAciklama">Açıklama (isteğe bağlı)</label><input type="text" id="kasaAciklama" placeholder="Ör: müşterilerinin kartlarından, Ekim hesabı" value="' + escapeHtml(F.aciklama) + '" autocomplete="off" maxlength="200">' +
         (F.hata ? '<div style="color:var(--red); font-weight:800; margin-top:8px;">❌ ' + escapeHtml(F.hata) + '</div>' : '') +
@@ -6776,7 +6814,7 @@
       '<div class="mKalin">' + escapeHtml(t.cariAd) + '</div><div>Cari kodu: ' + escapeHtml(t.cariKod) + '</div><hr>' +
       '<div class="mSat mBuyuk"><span>TUTAR</span><span>' + escapeHtml(kasaTL(t.tutar)) + '</span></div>' +
       '<div style="font-size:10.5px;">Yalnız ' + escapeHtml(kasaYazi(t.tutar)) + '</div>' +
-      (/^Virman - /.test(t.yontem) ? '<div class="mSat"><span>Ödeme şekli</span><span>Virman (POS)</span></div><div style="font-size:11px;">Tahsilat ' + escapeHtml(t.yontem.slice(9)) + ' firmasının POS cihazıyla yapılmıştır.</div>' : '<div class="mSat"><span>Ödeme şekli</span><span>' + escapeHtml(t.yontem) + '</span></div>') +
+      (/^Virman - /.test(t.yontem) ? '<div class="mSat"><span>Ödeme şekli</span><span>Virman (POS)</span></div><div style="font-size:11px;">Tahsilat ' + escapeHtml(t.yontem.slice(9)) + ' carisinin POS cihazıyla yapılmıştır.</div>' : '<div class="mSat"><span>Ödeme şekli</span><span>' + escapeHtml(t.yontem) + '</span></div>') +
       (t.aciklama ? '<div>Açıklama: ' + escapeHtml(t.aciklama) + '</div>' : '') + '<hr>' +
       '<div class="mSat"><span>Önceki bakiye</span><span>' + escapeHtml(ob.metin) + '</span></div>' +
       '<div class="mSat"><span>Bu tahsilat</span><span>−' + escapeHtml(kasaTL(t.tutar)) + '</span></div>' +
@@ -6876,9 +6914,14 @@
       kasaAraZaman = setTimeout(function(){ var r = document.getElementById('kasaYSonuc'); if(r) r.innerHTML = kasaYSonucHtml(); else kasaCiz(); }, 120);
       return;
     }
+    if(id === 'kasaVAra'){
+      kasa.vAra = e.target.value;
+      clearTimeout(kasaAraZaman);
+      kasaAraZaman = setTimeout(function(){ var r = document.getElementById('kasaVSonuc'); if(r) r.innerHTML = kasaVSonucHtml(); }, 120);
+      return;
+    }
     if(!F) return;
     if(id === 'kasaTutar'){ F.tutar = e.target.value.replace(/[^0-9.,]/g, ''); if(F.onay){ F.onay = false; kasaCiz(); } }
-    else if(id === 'kasaVirman'){ F.yontem = 'Virman - ' + e.target.value.replace(/\s+/g, ' ').trim(); if(F.onay){ F.onay = false; kasaCiz(); } }
     else if(id === 'kasaTeslim'){ F.teslim = e.target.value; if(F.onay){ F.onay = false; kasaCiz(); } }
     else if(id === 'kasaAciklama') F.aciklama = e.target.value;
   });
@@ -6893,7 +6936,7 @@
       if(t0.hasAttribute('data-kasagonder')){ kasaYaziciyaGonder(t0.getAttribute('data-kasagonder'), ''); return; }
       if(t0.hasAttribute('data-kasayzsec')){ var pr = t0.getAttribute('data-kasayzsec').split('||'); kasaYaziciyaGonder(pr[0], pr[1]); return; }
     }
-    var t = e.target.closest('[data-kasakapat],[data-kasasekme],[data-kasacari],[data-kasageri],[data-kasayontem],[data-kasadevam],[data-kasavazgec],[data-kasakaydet],[data-kasatah],[data-kasayaz],[data-kasaisle],[data-kasaislegeri],[data-kasaiptal],[data-kasafiltre],[data-kasaeslestir],[data-kasayeni],[data-kasaykisi],[data-kasaycikar],[data-kasayekle],[data-kasaykaydet]');
+    var t = e.target.closest('[data-kasakapat],[data-kasasekme],[data-kasacari],[data-kasageri],[data-kasayontem],[data-kasavtur],[data-kasavcari],[data-kasavdegis],[data-kasadevam],[data-kasavazgec],[data-kasakaydet],[data-kasatah],[data-kasayaz],[data-kasaisle],[data-kasaislegeri],[data-kasaiptal],[data-kasafiltre],[data-kasaeslestir],[data-kasayeni],[data-kasaykisi],[data-kasaycikar],[data-kasayekle],[data-kasaykaydet]');
     if(!t) return;
     var F = kasa.form, a = function(n){ return t.getAttribute(n); };
     if(t.hasAttribute('data-kasakapat')){ kasaKapat(); return; }
@@ -6906,14 +6949,17 @@
     }
     if(t.hasAttribute('data-kasacari')){ kasaCariAc(a('data-kasacari')); return; }
     if(t.hasAttribute('data-kasageri')){ kasa.cari = null; kasa.form = null; kasaCiz(); return; }
-    if(t.hasAttribute('data-kasayontem') && F){ F.yontem = a('data-kasayontem'); F.onay = false; F.hata = ''; kasaCiz(); return; }
+    if(t.hasAttribute('data-kasayontem') && F){ F.yontem = a('data-kasayontem'); F.virman = null; F.onay = false; F.hata = ''; kasaCiz(); return; }
+    if(t.hasAttribute('data-kasavtur')){ kasa.vTur = a('data-kasavtur'); kasa.vAra = ''; kasaCiz(); return; }
+    if(t.hasAttribute('data-kasavcari') && F){ var vc = kasaVBul(a('data-kasavcari')); if(vc) kasaVSec(vc); else warnToast('Cari listesi yükleniyor, birazdan tekrar dokun'); return; }
+    if(t.hasAttribute('data-kasavdegis') && F){ F.virman = null; F.yontem = 'Virman'; F.onay = false; kasaCiz(); return; }
     if(t.hasAttribute('data-kasadevam') && F){
       var n = Number(String(F.tutar).replace(/\./g, '').replace(',', '.'));
       if(!(n > 0)){ F.hata = 'Tutarı yaz'; }
       else if(n > 10000000){ F.hata = 'Tutar çok büyük'; }
       else if(!F.yontem){ F.hata = 'Ödeme şeklini seç'; }
       else if(F.yontem === 'Yemek çeki'){ F.hata = 'Yemek çekinin firmasını seç (Multinet, Sodexo…)'; }
-      else if(/^Virman/.test(F.yontem) && F.yontem.replace(/^Virman( - )?/, '').trim().length < 2){ F.hata = 'Virman: POS\'u kullanılan firmanın adını yaz'; }
+      else if(/^Virman/.test(F.yontem) && !F.virman){ F.hata = 'Virman: POS\'u kullanılan cariyi seç'; }
       else if(!kasaCihazKasa()){ F.hata = 'Önce bu cihazın kasasını seç (yukarıda)'; }
       else if(String(F.teslim).trim().length < 2){ F.hata = 'Ödeme yapanın adını yaz'; }
       else { F.hata = ''; F.onay = true; }
@@ -6926,7 +6972,7 @@
       kasaIstek({ ne: 'kaydet', cariKod: kod, id: F.id, tutar: String(tutar), yontem: F.yontem, teslimEden: F.teslim.trim(), aciklama: F.aciklama.trim(), kasa: kasaCihazKasa() }, function(err, d){
         F.kaydediliyor = false;
         if(err){ F.hata = err + ' — tekrar bas (çift kayıt olmaz)'; kasaCiz(); return; }
-        if(/^Virman - /.test(d.tahsilat.yontem)) kasaVirmanHatirla(d.tahsilat.yontem.slice(9));
+        if(F.virman) kasaVirmanHatirla(F.virman);
         kasa.son = d.tahsilat; kasa.form = null; kasa.liste = null; kasaCiz(); kasaBodyEl.scrollTop = 0;
         successToast('Tahsilat kaydedildi: ' + d.tahsilat.no);
         if(kasaOtoYazdir()){ if(kasaBtVar() && kasaBtTercih()) kasaBtYazdir(d.tahsilat); else kasaYazdir(d.tahsilat); }
