@@ -54,7 +54,9 @@
       for (var j = 0; j < ozler.length; j++) {
         var o = ozler[j], p = o.properties;
         if (o.uuid === ZEBRA_YAZ) return o;
-        if ((p.writeWithoutResponse || p.write) && !aday) aday = o;
+        // Yanıtsız yazma destekleyen kanal çok daha hızlı; onu tercih et.
+        if (p.writeWithoutResponse && (!aday || !aday.properties.writeWithoutResponse)) aday = o;
+        else if (p.write && !aday) aday = o;
       }
     }
     return aday;
@@ -86,7 +88,8 @@
   }
   function bekle(ms) { return new Promise(function (c) { setTimeout(c, ms); }); }
   async function gonder(bayt, ilerleme) {
-    var parca = bag.yanitsiz ? 180 : 240, toplam = bayt.length;
+    // iPhone'da BLE paket sınırı ~182 bayt; daha büyük parça "uzun yazma"ya düşüp çok yavaşlıyor.
+    var parca = 180, toplam = bayt.length;
     for (var i = 0; i < toplam; i += parca) {
       var p = bayt.subarray(i, Math.min(i + parca, toplam));
       if (bag.yanitsiz && bag.yaz.writeValueWithoutResponse) { await bag.yaz.writeValueWithoutResponse(p); if ((i / parca) % 8 === 7) await bekle(12); }
@@ -191,10 +194,19 @@
     var p = [new Uint8Array([0x1b, 0x40])];
     resimler.forEach(function (t, sira) {
       var b = satirBaytlari(t, false);
-      for (var y = 0; y < t.h; y += 128) {          // büyük resim parça parça (yazıcı tamponu taşmasın)
-        var yk = Math.min(128, t.h - y);
+      // Boş (bembeyaz) satırlar resim olarak değil "kağıt ilerlet" komutuyla gider: veri azalır, baskı hızlanır.
+      var bos = function (yy) { for (var k = yy * b.wb, son = k + b.wb; k < son; k++) if (b.veri[k]) return false; return true; };
+      var y = 0;
+      while (y < t.h) {
+        if (bos(y)) {
+          var n = 0; while (y < t.h && bos(y) && n < 255) { y++; n++; }
+          p.push(new Uint8Array([0x1b, 0x4a, n]));      // ESC J n: n nokta ilerlet
+          continue;
+        }
+        var y0 = y; while (y < t.h && y - y0 < 128) { if (bos(y)) { var bb = y; while (bb < t.h && bos(bb) && bb - y < 8) bb++; if (bb - y >= 8 || bb >= t.h) break; y = bb; } else y++; }
+        var yk = y - y0;                                 // büyük resim parça parça (yazıcı tamponu taşmasın)
         p.push(new Uint8Array([0x1d, 0x76, 0x30, 0x00, b.wb & 255, b.wb >> 8, yk & 255, yk >> 8]));
-        p.push(b.veri.subarray(y * b.wb, (y + yk) * b.wb));
+        p.push(b.veri.subarray(y0 * b.wb, y * b.wb));
       }
       p.push(new Uint8Array([0x1b, 0x64, 0x04]));
       if (a.kes && sira === resimler.length - 1) p.push(new Uint8Array([0x1d, 0x56, 0x42, 0x00]));
