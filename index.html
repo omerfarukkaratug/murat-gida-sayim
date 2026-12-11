@@ -593,7 +593,7 @@
   <header style="border:none; padding:0 0 16px; background:transparent; display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
       <h1><img src="logo-header.png" alt="Murat Gıda" style="height:30px; width:auto; display:block;"></h1>
-      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 338</div>
+      <div class="sub"><img src="icon.svg" alt="" style="width:15px;height:15px;vertical-align:-3px;margin-right:5px;">KRT Saha · Murat Gıda • offline • Android • build 339</div>
     </div>
     <button type="button" id="themeToggleBtn" title="Tema seç" style="background:var(--panel2); border:1.5px solid var(--line); color:var(--text); width:34px; height:34px; border-radius:50%; font-size:15px; padding:0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">🎨</button>
   </header>
@@ -6478,14 +6478,17 @@
   // 🔵 Mobil termal yazıcı (Bluetooth): makbuz resme çevrilip yazıcıya gider. Android Chrome / Play uygulaması.
   function kasaBtVar(){ return !!(window.BtYazici && BtYazici.destekli()); }
   function kasaBtTercih(){ try { var v = localStorage.getItem('mkKasaBt'); return v === null ? kasaSahaMi() : v === '1'; } catch(e){ return false; } }
-  function kasaBtYazdir(t, kopya){
+  function kasaBtYazdir(t){
     if(!kasaBtVar()){ warnToast('Bu cihazda Bluetooth yazdırma yok (Android Chrome ya da Play uygulaması gerekir)'); return; }
     try { localStorage.setItem('mkKasaBt', '1'); } catch(e){}
+    kasaBaskiAl(t, 'bt', function(d){ kasaBtCiz(t, d); });
+  }
+  function kasaBtCiz(t, d){
     var kap = document.getElementById('makbuzBt');
     if(!kap){ kap = document.createElement('div'); kap.id = 'makbuzBt'; kap.setAttribute('style', 'position:fixed; left:-10000px; top:0; background:#fff;'); document.body.appendChild(kap); }
-    kap.innerHTML = kasaMakbuzHtml(t, kopya);
-    var m = kap.querySelector('.makbuz'), img = kap.querySelector('img');
-    var git = function(){ BtYazici.yazdir({ sayfalar: [m], baslik: 'Tahsilat makbuzu ' + t.no }); };
+    kap.innerHTML = kasaNushalarHtml(t, d);
+    var ms = Array.prototype.slice.call(kap.querySelectorAll('.makbuz')), img = kap.querySelector('img');
+    var git = function(){ BtYazici.yazdir({ sayfalar: ms, baslik: 'Tahsilat makbuzu ' + t.no + ' (2 nüsha)' }); };
     if(img && !img.complete){ img.onload = img.onerror = git; } else git();
   }
   function kasaIstek(param, bitti, sure){
@@ -6662,6 +6665,17 @@
     return h;
   }
   var KASA_DURUM = { bekliyor: ['⏳ ERP bekliyor', 'var(--amber)'], erp_otomatik: ['✅ ERP\'de', 'var(--green)'], erp_elle: ['✅ ERP\'ye işlendi', 'var(--green)'] };
+  // Makbuz kaç kez basıldı: her yazdırma 2 nüsha (müşteri + firma), her nüshanın kendi baskı numarası var.
+  function kasaBaskiOzet(t){
+    var l = t.baskilar || []; if(!l.length) return ' · <span style="color:var(--amber);">🖨 baskı kaydı yok</span>';
+    var kez = Math.ceil(l.length / 2);
+    return ' · <span style="' + (kez > 1 ? 'color:var(--red); font-weight:800;' : '') + '">🖨 ' + kez + ' kez</span>';
+  }
+  function kasaBaskiDetay(t){
+    var l = t.baskilar || []; if(!l.length) return '<div class="hint" style="margin:6px 0 0;">🖨 Bu makbuzun baskı kaydı yok (bugünden önceki makbuzlarda kayıt tutulmuyordu).</div>';
+    return '<div style="margin-top:6px; font-size:12px; border-top:1px dashed var(--line); padding-top:6px;"><b>🖨 Baskılar (' + Math.ceil(l.length / 2) + ' kez, ' + l.length + ' nüsha)</b>' +
+      l.map(function(r){ return '<div style="font-family:var(--mono); font-size:11.5px;">' + escapeHtml(r[0]) + ' · ' + escapeHtml(String(r[1]).slice(5, 16)) + ' · ' + escapeHtml(r[2]) + ' · ' + escapeHtml(/MÜŞTERİ/.test(r[3]) ? 'müşteri' : 'firma') + ' · ' + escapeHtml(r[4]) + (r[5] === 'kopya' ? ' · <b style="color:var(--red);">KOPYA</b>' : '') + '</div>'; }).join('') + '</div>';
+  }
   function kasaTahSatir(t){
     var d = t.durum === 'iptal' ? ['❌ İPTAL', 'var(--red)'] : (KASA_DURUM[t.erpDurum] || [t.erpDurum, 'var(--muted)']), ac = kasa.acik[t.id];
     var bugun = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
@@ -6669,11 +6683,11 @@
     var iptalOlur = t.durum === 'aktif' && (yon || (String(t.personel).toLowerCase() === String(ben || '').toLowerCase() && t.tarih === bugun));
     var h = '<div class="chSatir" data-kasatah="' + escapeHtml(t.id) + '" style="cursor:pointer;' + (t.durum === 'iptal' ? ' opacity:.65;' : '') + '"><div class="ust"><span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(t.no) + ' · ' + escapeHtml(t.cariAd) + '</span>' +
       '<span style="font-family:var(--mono); white-space:nowrap;' + (t.durum === 'iptal' ? ' text-decoration:line-through;' : '') + '">' + escapeHtml(kasaTL(t.tutar)) + '</span></div>' +
-      '<div class="alt" style="font-size:12px;"><span class="hint" style="margin:0;">' + (t.seri ? '<b>' + escapeHtml(t.seri) + '</b> · ' : '') + escapeHtml(t.zaman.slice(5, 16)) + ' · ' + escapeHtml(t.yontem) + ' · ' + escapeHtml(t.personel) + '</span><span class="kasaChip" style="color:' + d[1] + '; border:1px solid ' + d[1] + ';">' + d[0] + '</span></div>';
+      '<div class="alt" style="font-size:12px;"><span class="hint" style="margin:0;">' + (t.seri ? '<b>' + escapeHtml(t.seri) + '</b> · ' : '') + escapeHtml(t.zaman.slice(5, 16)) + ' · ' + escapeHtml(t.yontem) + ' · ' + escapeHtml(t.personel) + kasaBaskiOzet(t) + '</span><span class="kasaChip" style="color:' + d[1] + '; border:1px solid ' + d[1] + ';">' + d[0] + '</span></div>';
     if(ac){
       h += '<div class="hint" style="margin:6px 0 0;">Ödeme yapan: <b>' + escapeHtml(t.teslimEden) + '</b>' + (t.aciklama ? ' · ' + escapeHtml(t.aciklama) : '') + ' · kalan: ' + escapeHtml(kasaBakiye(t.kalan).metin) +
         (t.erpIsleyen ? '<br>' + escapeHtml(t.erpIsleyen.replace(/\s*\[\[.*\]\]$/, '')) + (t.erpZaman ? ' (' + escapeHtml(t.erpZaman.slice(5, 16)) + ')' : '') : '') +
-        (t.durum === 'iptal' ? '<br><span style="color:var(--red);">İptal: ' + escapeHtml(t.iptalEden) + ' — ' + escapeHtml(t.iptalNeden) + '</span>' : '') + '</div>' +
+        (t.durum === 'iptal' ? '<br><span style="color:var(--red);">İptal: ' + escapeHtml(t.iptalEden) + ' — ' + escapeHtml(t.iptalNeden) + '</span>' : '') + '</div>' + kasaBaskiDetay(t) +
         '<div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">' +
         '<button type="button" class="geriBtn" data-kasayaz="' + escapeHtml(t.id) + '" style="margin:0;">🖨️ ' + (t.durum === 'iptal' ? 'Yazdır' : 'Kopya yazdır') + '</button>' +
         (kasaBtVar() ? '<button type="button" class="geriBtn" data-kasabt="' + escapeHtml(t.id) + '" style="margin:0;">🔵 Mobil yazıcı</button>' : '') +
@@ -6748,9 +6762,11 @@
   }
   function kasaOtoYazdir(){ try { return localStorage.getItem('mkKasaOtoYaz') !== '0'; } catch(e){ return true; } }
   // ---- Makbuz (80 mm termal): ekranda önizleme + tarayıcının yazdır penceresi ----
-  function kasaMakbuzHtml(t, kopya){
+  // b: { no: 'B-000123', nusha: 'MÜŞTERİ NÜSHASI' } · son: son nüsha değilse altına kesim çizgisi
+  function kasaMakbuzHtml(t, kopya, b, son){
     var kb = kasaBakiye(t.kalan), ob = kasaBakiye(t.onceki);
     return '<div class="makbuz">' +
+      (b ? '<div class="mOrta mKalin" style="font-size:13px; border:1.5px solid #000; padding:2px 0; margin-bottom:5px;">' + escapeHtml(b.nusha) + '</div>' : '') +
       '<div class="mOrta"><img src="logo-header.png" alt="" style="height:30px; filter:grayscale(1) contrast(1.4);"><div class="mKalin" style="font-size:11px;">' + escapeHtml(FIRMA_UNVAN) + '</div></div><hr>' +
       '<div class="mOrta mKalin" style="font-size:15px;">TAHSİLAT MAKBUZU</div>' +
       (kopya ? '<div class="mOrta mKalin">** KOPYA **</div>' : '') + (t.durum === 'iptal' ? '<div class="mOrta mKalin" style="font-size:15px;">*** İPTAL EDİLDİ ***</div>' : '') +
@@ -6767,17 +6783,31 @@
       '<div class="mSat mKalin" style="font-size:14px;"><span>' + (Number(t.kalan) < 0 ? 'ALACAK' : 'KALAN BORÇ') + '</span><span>' + escapeHtml(Math.abs(Number(t.kalan) || 0) < 0.005 && t.kalan !== null ? 'Hesap kapalı' : (t.kalan === null || t.kalan === '' ? '—' : kasaTL(Math.abs(t.kalan)))) + '</span></div>' +
       '<div style="font-size:9.5px; margin-top:3px;">Bakiye ERP kayıtlarına göredir; ERP\'ye henüz işlenmemiş tahsilatlar düşülmüştür.</div>' +
       '<div class="mImza"><div><i></i>Düzenleyen<br><b>' + escapeHtml(t.personel) + '</b></div><div><i></i>Ödeme yapan<br><b>' + escapeHtml(t.teslimEden) + '</b></div></div><hr>' +
-      krtMakbuzReklam() + '</div>';
+      (b ? '<div class="mSat" style="font-size:11px;"><span>Baskı no</span><span class="mKalin">' + escapeHtml(b.no) + '</span></div><hr>' : '') +
+      (!b || /MÜŞTERİ/.test(b.nusha) ? krtMakbuzReklam() : '') + (b && !son ? '<div class="mOrta" style="margin-top:14px; font-size:11px;">- - - - - - buradan kesin - - - - - -</div>' : '') + '</div>';
   }
-  function kasaYazdir(t, kopya){
+  // Basmadan önce sunucudan 2 nüshanın baskı numaraları alınır (kaç kez basıldığı muhasebede görünür).
+  function kasaBaskiAl(t, yol, devam){
+    kasaIstek({ ne: 'baski', id: t.id, yol: yol }, function(err, d){
+      if(err){ errorToast('Baskı numarası alınamadı: ' + err); return; }
+      t.baskilar = (t.baskilar || []).concat(d.kayit || []);
+      try { kasaCiz(); } catch(e){}
+      devam(d);
+    });
+  }
+  function kasaNushalarHtml(t, d){ return d.baskilar.map(function(b, i){ return kasaMakbuzHtml(t, d.kopya, b, i === d.baskilar.length - 1); }).join(''); }
+  function kasaYazdir(t){ kasaBaskiAl(t, 'tarayici', function(d){ kasaYazdirCiz(t, d); }); }
+  function kasaYazdirCiz(t, d){
     var el = document.getElementById('makbuzBaski');
-    el.innerHTML = kasaMakbuzHtml(t, kopya);
+    el.innerHTML = kasaNushalarHtml(t, d);
     // Sayfa = 72 mm genişlik (80 mm termal rulonun basılabilir alanı) x makbuzun gerçek boyu.
     var sayfaBoy = function(){
       var eskiSt = el.getAttribute('style') || '';
       el.setAttribute('style', 'display:block; position:fixed; left:-9999px; top:0;');
-      var m = el.querySelector('.makbuz'); if(m){ m.style.width = '72mm'; m.style.boxSizing = 'border-box'; m.style.padding = '2mm 1.5mm'; }
-      var h = m ? Math.ceil(m.getBoundingClientRect().height / 3.7795) + 6 : 200;
+      var ms = el.querySelectorAll('.makbuz'), h = 6;
+      Array.prototype.forEach.call(ms, function(m){ m.style.width = '72mm'; m.style.boxSizing = 'border-box'; m.style.padding = '2mm 1.5mm'; });
+      Array.prototype.forEach.call(ms, function(m){ h += Math.ceil(m.getBoundingClientRect().height / 3.7795); });
+      if(!ms.length) h = 200;
       el.setAttribute('style', eskiSt);
       var st = document.getElementById('makbuzSayfa');
       if(!st){ st = document.createElement('style'); st.id = 'makbuzSayfa'; document.head.appendChild(st); }
@@ -6793,8 +6823,9 @@
   function kasaYaziciyaGonder(id, yazici){
     var t = kasaTahBul(id); if(!t) return;
     var gonder = function(yk){
-      kasaIstek({ ne: 'yazdir', id: id, yazici: yk, kopya: (kasa.son && kasa.son.id === id) ? '' : '1' }, function(err, d){
+      kasaIstek({ ne: 'yazdir', id: id, yazici: yk }, function(err, d){
         if(err){ errorToast(err); return; }
+        t.baskilar = (t.baskilar || []).concat(d.kayit || []);
         try { localStorage.setItem('mkKasaYazici', yk); } catch(e){}
         kasa.yzSecim = null; kasaCiz();
         if(d.cevrimici) successToast('Makbuz yazıcıya gönderildi: ' + d.yazici); else warnToast('Gönderildi ama yazıcının bilgisayarı şu an kapalı görünüyor — açılınca basılır');
@@ -6856,7 +6887,7 @@
     var t0 = e.target.closest('[data-kasakasasec],[data-kasakasadegis],[data-kasagonder],[data-kasayzsec],[data-kasabt]');
     if(t0){
       e.preventDefault();
-      if(t0.hasAttribute('data-kasabt')){ var tb = kasaTahBul(t0.getAttribute('data-kasabt')); if(tb) kasaBtYazdir(tb, !(kasa.son && kasa.son.id === tb.id)); return; }
+      if(t0.hasAttribute('data-kasabt')){ var tb = kasaTahBul(t0.getAttribute('data-kasabt')); if(tb) kasaBtYazdir(tb); return; }
       if(t0.hasAttribute('data-kasakasasec')){ try { localStorage.setItem('mkKasaAdi', t0.getAttribute('data-kasakasasec')); } catch(er){} kasa.kasaDegistir = false; if(kasa.form) kasa.form.hata = ''; kasaCiz(); return; }
       if(t0.hasAttribute('data-kasakasadegis')){ kasa.kasaDegistir = true; kasaCiz(); return; }
       if(t0.hasAttribute('data-kasagonder')){ kasaYaziciyaGonder(t0.getAttribute('data-kasagonder'), ''); return; }
@@ -6898,12 +6929,12 @@
         if(/^Virman - /.test(d.tahsilat.yontem)) kasaVirmanHatirla(d.tahsilat.yontem.slice(9));
         kasa.son = d.tahsilat; kasa.form = null; kasa.liste = null; kasaCiz(); kasaBodyEl.scrollTop = 0;
         successToast('Tahsilat kaydedildi: ' + d.tahsilat.no);
-        if(kasaOtoYazdir()){ if(kasaBtVar() && kasaBtTercih()) kasaBtYazdir(d.tahsilat, !!d.tekrar); else kasaYazdir(d.tahsilat, !!d.tekrar); }
+        if(kasaOtoYazdir()){ if(kasaBtVar() && kasaBtTercih()) kasaBtYazdir(d.tahsilat); else kasaYazdir(d.tahsilat); }
       }, 60000);
       return;
     }
     if(t.hasAttribute('data-kasayeni')){ var k2 = kasa.cari && kasa.cari.kod; kasa.son = null; if(k2) kasaCariAc(k2); else kasaCiz(); return; }
-    if(t.hasAttribute('data-kasayaz')){ var tt = kasaTahBul(a('data-kasayaz')); if(tt) kasaYazdir(tt, !(kasa.son && kasa.son.id === tt.id)); return; }
+    if(t.hasAttribute('data-kasayaz')){ var tt = kasaTahBul(a('data-kasayaz')); if(tt) kasaYazdir(tt); return; }
     if(t.hasAttribute('data-kasaisle') || t.hasAttribute('data-kasaislegeri')){
       var geri = t.hasAttribute('data-kasaislegeri'), iid = a(geri ? 'data-kasaislegeri' : 'data-kasaisle');
       kasaIstek({ ne: 'isle', id: iid, geri: geri ? '1' : '' }, function(err){ if(err) errorToast(err); else { successToast(geri ? 'İşaret geri alındı' : 'ERP\'ye işlendi olarak işaretlendi'); kasaListeGetir(); } });

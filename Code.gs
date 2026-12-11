@@ -6775,6 +6775,29 @@ function kasaYontemGecerli(y) {
   var m = /^Yemek çeki - (.+)$/.exec(String(y || ''));
   return !!m && KASA_YEMEK_CEKI.indexOf(m[1]) !== -1;
 }
+// Her makbuz 2 nüsha basılır (müşteri + firma); her basılan nüshanın kendi BASKI NO'su olur (B-000123).
+// Muhasebe bir makbuzun kaç kez, kim tarafından, nereden basıldığını görür. İlk baskıdan sonrakiler "KOPYA" yazar.
+var KASA_BASKI_BASLIK = ['Baskı No', 'Makbuz Id', 'Makbuz No', 'Zaman', 'Yazdıran', 'Nüsha', 'Yol', 'Tür'];
+var KASA_NUSHALAR = ['MÜŞTERİ NÜSHASI', 'FİRMA NÜSHASI'];
+function kasaBaskiAyir(mt, ben, yol) {
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (le) { throw new Error('Sunucu meşgul, tekrar dene'); }
+  try {
+    var onceki = kasaSatirlar('KasaBaski', KASA_BASKI_BASLIK).filter(function (r) { return String(r[1]) === mt.id; }).length;
+    var kopya = onceki > 0, props = PropertiesService.getScriptProperties(), no = parseInt(props.getProperty('KASA_BASKI_NO') || '0', 10) || 0, z = simdiMetin();
+    var satirlar = KASA_NUSHALAR.map(function (n) { no++; return ['B-' + ('000000' + no).slice(-6), mt.id, mt.no, z, String(ben).substring(0, 60), n, String(yol).substring(0, 80), kopya ? 'kopya' : 'ilk']; });
+    props.setProperty('KASA_BASKI_NO', String(no));
+    var sh = kasaSayfa('KasaBaski', KASA_BASKI_BASLIK), h = sh.getLastRow() + 1;
+    sh.getRange(h, 1, satirlar.length, KASA_BASKI_BASLIK.length).setNumberFormat('@').setValues(satirlar);
+    return { kopya: kopya, onceki: onceki, baskilar: satirlar.map(function (r) { return { no: r[0], nusha: r[5] }; }), kayit: satirlar.map(kasaBaskiSatir) };
+  } finally { lock.releaseLock(); }
+}
+function kasaBaskiSatir(r) { return [String(r[0]), String(r[3]), String(r[4]), String(r[5]), String(r[6]), String(r[7])]; }   // no, zaman, kim, nüsha, yol, tür
+function kasaBaskiHarita() {
+  var m = {};
+  kasaSatirlar('KasaBaski', KASA_BASKI_BASLIK).forEach(function (r) { var k = String(r[1]); (m[k] = m[k] || []).push(kasaBaskiSatir(r)); });
+  return m;
+}
 function kasaSayfa(ad, baslik) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(ad);
   if (!sh) { sh = ss.insertSheet(ad); sh.getRange(1, 1, 1, baslik.length).setValues([baslik]); sh.setFrozenRows(1); }
@@ -6888,6 +6911,7 @@ function kasaTahsilat(p, callback) {
     kasaEslestir(cariKod, ek);
     var oz = kasaCariOzet(cariKod, ek);
     var son = kasaSatirlar('KasaTahsilat', KASA_TAH_BASLIK).map(kasaNesne).filter(function (t) { return t.cariKod === cariKod; }).slice(-30).reverse();
+    var bh = kasaBaskiHarita(); son.forEach(function (t) { t.baskilar = bh[t.id] || []; });
     return outJson({ status: 'ok', cariKod: cariKod, cariAd: (ek && ek.cariAd) || ((kasaCariHarita()[cariKod] || {}).ad) || (izin && izin[cariKod]) || cariKod,
       ozet: oz, tahsilatlar: son, ekstre: ek ? (ek.satirlar || []).slice(0, 60) : null, ekstreYok: !ek }, callback);
   }
@@ -6942,7 +6966,8 @@ function kasaTahsilat(p, callback) {
       if (p.bekleyen === '1') return t.durum === 'aktif' && t.erpDurum === 'bekliyor';
       return t.tarih >= sinir;
     }).reverse();
-    return outJson({ status: 'ok', tahsilatlar: l2.slice(0, 1000), muhasebe: muhasebe, kasalar: KASA_ADLAR }, callback);
+    var bh2 = kasaBaskiHarita(); l2 = l2.slice(0, 1000); l2.forEach(function (t) { t.baskilar = bh2[t.id] || []; });
+    return outJson({ status: 'ok', tahsilatlar: l2, muhasebe: muhasebe, kasalar: KASA_ADLAR }, callback);
   }
   if (ne === 'isle' || ne === 'iptal') {
     var tid = String(p.id || '').substring(0, 60), sh2 = kasaSayfa('KasaTahsilat', KASA_TAH_BASLIK), rows = kasaSatirlar('KasaTahsilat', KASA_TAH_BASLIK);
@@ -6976,21 +7001,31 @@ function kasaTahsilat(p, callback) {
     yl.sort(function (a, b) { return (b[4] - a[4]) || (b[3] - a[3]); });
     return outJson({ status: 'ok', yazicilar: yl }, callback);
   }
-  if (ne === 'yazdir') {
-    // Makbuzu kasadaki (ağdaki) termal yazıcıya gönderir: baskı programı alıp basar.
+  if (ne === 'baski' || ne === 'yazdir') {
     var mid = String(p.id || '').substring(0, 60), tum = kasaSatirlar('KasaTahsilat', KASA_TAH_BASLIK).map(kasaNesne);
     var mt = tum.filter(function (t) { return t.id === mid; })[0];
     if (!mt) return outJson({ status: 'error', message: 'Makbuz bulunamadı' }, callback);
     if (!muhasebe && mt.personel.toLowerCase() !== ben.toLowerCase() && !izinVar(mt.cariKod)) return outJson({ status: 'error', message: 'Bu makbuzu yazdırma yetkin yok' }, callback);
+  }
+  if (ne === 'baski') {
+    // Telefondan (Bluetooth) ya da tarayıcıdan basılacak makbuz için 2 nüshanın baskı numaraları.
+    var yolA = { bt: 'Mobil yazıcı (Bluetooth)', tarayici: 'Tarayıcıdan yazdır' }[String(p.yol || '')] || 'Diğer';
+    try { var ba = kasaBaskiAyir(mt, ben, yolA); } catch (be) { return outJson({ status: 'error', message: String(be.message || be) }, callback); }
+    gunlukYaz('kasa', ben, 'Makbuz ' + mt.no + ' basıldı (' + yolA + '): ' + ba.baskilar.map(function (b) { return b.no; }).join(', ') + (ba.kopya ? ' — KOPYA' : ''), false);
+    return outJson({ status: 'ok', kopya: ba.kopya, baskilar: ba.baskilar, kayit: ba.kayit }, callback);
+  }
+  if (ne === 'yazdir') {
+    // Makbuzu kasadaki (ağdaki) termal yazıcıya gönderir: baskı programı alıp basar.
     var yz = baskiYazicilar().filter(function (y) { return y.kimlik === String(p.yazici || ''); })[0];
     if (!yz) return outJson({ status: 'error', message: 'Yazıcı bulunamadı' }, callback);
+    try { var bk = kasaBaskiAyir(mt, ben, 'Kasa yazıcısı: ' + yz.ad); } catch (be2) { return outJson({ status: 'error', message: String(be2.message || be2) }, callback); }
     var isId = 'KT' + Utilities.getUuid().replace(/-/g, '').substring(0, 20), z = baskiZaman();
-    var veriM = JSON.stringify({ liste: [], ayar: { bicim: 'makbuz' }, makbuz: { t: mt, kopya: String(p.kopya) === '1', unvan: (typeof FIRMA_UNVAN_SUNUCU !== 'undefined' ? FIRMA_UNVAN_SUNUCU : 'Murat Pastane Bakliyat Ltd. Şti.') } });
+    var veriM = JSON.stringify({ liste: [], ayar: { bicim: 'makbuz' }, makbuz: { t: mt, kopya: bk.kopya, baskilar: bk.baskilar, unvan: (typeof FIRMA_UNVAN_SUNUCU !== 'undefined' ? FIRMA_UNVAN_SUNUCU : 'Murat Pastane Bakliyat Ltd. Şti.') } });
     var bsh = baskiSayfa(BASKI_IS_SEKME, BASKI_IS_BASLIK);
     bsh.getRange(bsh.getLastRow() + 1, 1, 1, 10).setNumberFormat('@').setValues([[isId, z, ben.substring(0, 60), yz.kimlik, 'makbuz', '1', yz.mod === 'manuel' ? 'onay_bekliyor' : 'bekliyor', '', z, veriM]]);
     var fazla = bsh.getLastRow() - 1 - BASKI_IS_SAKLA; if (fazla > 0) bsh.deleteRows(2, fazla);
     gunlukYaz('kasa', ben, 'Makbuz ' + mt.no + ' yazıcıya gönderildi: ' + yz.ad, false);
-    return outJson({ status: 'ok', isId: isId, cevrimici: yz.cevrimici, yazici: yz.ad }, callback);
+    return outJson({ status: 'ok', isId: isId, cevrimici: yz.cevrimici, yazici: yz.ad, kayit: bk.kayit }, callback);
   }
   if (ne === 'yetki' || ne === 'yetki_kaydet') {
     if (!yon) return outJson({ status: 'error', message: 'Cari yetkisini yalnız yönetici verir' }, callback);
