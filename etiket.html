@@ -674,7 +674,7 @@
 <div id="toast" class="gizli"></div>
 <div id="baski"></div>
 
-<script src="bt-yazici.js?v=337"></script>
+<script src="bt-yazici.js?v=341"></script>
 <script src="barkod-teyit.js?v=256"></script>
 <script src="ean-kurtar.js?v=310"></script>
 <script>
@@ -4248,7 +4248,7 @@
       sat('Makbuz No', '<b>' + esc(t.no) + '</b>') + (t.seri ? sat(esc(t.kasa) + ' sıra no', '<b>' + esc(t.seri) + '</b>') : '') + sat('Tarih', esc(z.slice(8, 10) + '.' + z.slice(5, 7) + '.' + z.slice(0, 4) + ' ' + z.slice(11, 16))) + hr +
       '<div style="font-weight:800;">' + esc(t.cariAd) + '</div><div>Cari kodu: ' + esc(t.cariKod) + '</div>' + hr +
       sat('TUTAR', esc(mbTL(t.tutar)), ' font-size:18px; font-weight:800;') + '<div style="font-size:11px;">Yalnız ' + esc(mbYazi(t.tutar)) + '</div>' +
-      (/^Virman - /.test(t.yontem || '') ? sat('Ödeme şekli', 'Virman (POS)') + '<div style="font-size:11px;">Tahsilat ' + esc(t.yontem.slice(9)) + ' carisinin POS cihazıyla yapılmıştır.</div>' : sat('Ödeme şekli', esc(t.yontem))) + (t.aciklama ? '<div>Açıklama: ' + esc(t.aciklama) + '</div>' : '') + hr +
+      sat('Ödeme şekli', esc(t.yontem)) + (t.virman && t.virman.borclu ? '<div style="font-size:11px; border:1px solid #000; padding:3px 4px; margin:3px 0;"><div style="font-weight:800;">VİRMAN</div><div>Borçlu olduğumuz cari:<br><b>' + esc(t.virman.borclu.ad) + '</b> (' + esc(t.virman.borclu.kod) + ')</div><div style="margin-top:2px;">Alacaklı olduğumuz cari:<br><b>' + esc(t.virman.alacakli.ad) + '</b> (' + esc(t.virman.alacakli.kod) + ')</div>' + (t.virman.aciklama ? '<div style="margin-top:2px;">Açıklama: ' + esc(t.virman.aciklama) + '</div>' : '') + '</div>' : '') + (t.aciklama ? '<div>Açıklama: ' + esc(t.aciklama) + '</div>' : '') + hr +
       sat('Önceki bakiye', esc(mbBakiye(t.onceki))) + sat('Bu tahsilat', '−' + esc(mbTL(t.tutar))) +
       sat(Number(kalan) < 0 ? 'ALACAK' : 'KALAN BORÇ', esc(kalan === null || kalan === '' || kalan === undefined ? '—' : Math.abs(Number(kalan)) < 0.005 ? 'Hesap kapalı' : mbTL(Math.abs(Number(kalan)))), ' font-weight:800; font-size:14px;') +
       '<div style="font-size:10.5px; margin-top:3px;">Bakiye ERP kayıtlarına göredir; ERP\'ye henüz işlenmemiş tahsilatlar düşülmüştür.</div>' +

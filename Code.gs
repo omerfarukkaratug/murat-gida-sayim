@@ -6759,7 +6759,7 @@ function tasimaIslem(P) {
 //   ne: cariler · cari (cariKod) · kaydet · liste · isle · iptal · yetki · yetki_kaydet
 // ============================================================
 var KASA_TAH_BASLIK = ['Id', 'Makbuz No', 'Zaman', 'Tarih', 'Düzenleyen', 'Cari Kodu', 'Cari Adı', 'Tutar', 'Ödeme Şekli', 'Teslim Eden', 'Açıklama',
-  'ERP Bakiyesi', 'Önceki Bakiye', 'Kalan Bakiye', 'Durum', 'ERP Durumu', 'ERP İşleyen', 'ERP Zamanı', 'İptal Eden', 'İptal Nedeni', 'İptal Zamanı', 'Kasa', 'Kasa Seri No'];
+  'ERP Bakiyesi', 'Önceki Bakiye', 'Kalan Bakiye', 'Durum', 'ERP Durumu', 'ERP İşleyen', 'ERP Zamanı', 'İptal Eden', 'İptal Nedeni', 'İptal Zamanı', 'Kasa', 'Kasa Seri No', 'Virman'];
 // Her kasanın KENDİ sıra numarası (KASA2-000015): kasadan çıkan makbuz destesinde arada eksik numara olmadığı
 // kontrol edilebilir. İptal edilen makbuz silinmez, numarası listede "iptal" olarak durur.
 var KASA_ADLAR = ['Kasa 1', 'Kasa 2', 'Kasa 3', 'Kasa 4', 'Ofis', 'Saha'];
@@ -6768,10 +6768,7 @@ var KASA_YONTEM = ['Nakit', 'Kredi kartı', 'Yemek çeki', 'Havale / EFT', 'Virm
 // Yemek çeki seçilince hangi firma olduğu da seçilir; kayıtta "Yemek çeki - Multinet" gibi yazılır.
 var KASA_YEMEK_CEKI = ['Sodexo', 'Multinet', 'Ticket', 'Setcard', 'iWallet', 'Metropol', 'Token Flex'];
 function kasaYontemGecerli(y) {
-  if (KASA_YONTEM.indexOf(y) !== -1) return y !== 'Yemek çeki' && y !== 'Virman';
-  // Virman: başka firmanın POS'uyla çekilen tahsilat → "Virman - Firma adı"
-  var v = /^Virman - (.{1,120}) \(([^()]{1,80})\)$/.exec(String(y || ''));
-  if (v) return !!kasaCariHarita()[v[2].trim()];   // POS'u kullanılan cari ERP'de olmalı
+  if (KASA_YONTEM.indexOf(y) !== -1) return y !== 'Yemek çeki';   // Virman'ın carileri kaydette ayrıca denetlenir
   var m = /^Yemek çeki - (.+)$/.exec(String(y || ''));
   return !!m && KASA_YEMEK_CEKI.indexOf(m[1]) !== -1;
 }
@@ -6844,6 +6841,7 @@ function kasaCariHarita() {
 function kasaNesne(r) {
   return { id: String(r[0]), no: String(r[1]), zaman: String(r[2]), tarih: String(r[3]), personel: String(r[4]), cariKod: String(r[5]), cariAd: String(r[6]), tutar: Number(r[7]) || 0,
     yontem: String(r[8]), teslimEden: String(r[9]), aciklama: String(r[10]), erpBakiye: r[11] === '' ? null : Number(r[11]), onceki: r[12] === '' ? null : Number(r[12]),
+    virman: (function () { try { return r[23] ? JSON.parse(String(r[23])) : null; } catch (e) { return null; } })(),
     kalan: r[13] === '' ? null : Number(r[13]), durum: String(r[14] || 'aktif'), erpDurum: String(r[15] || 'bekliyor'), erpIsleyen: String(r[16] || ''), erpZaman: String(r[17] || ''),
     iptalEden: String(r[18] || ''), iptalNeden: String(r[19] || ''), iptalZaman: String(r[20] || ''), kasa: String(r[21] || ''), seri: String(r[22] || '') };
 }
@@ -6928,8 +6926,18 @@ function kasaTahsilat(p, callback) {
     var yontem = String(p.yontem || ''), teslim = String(p.teslimEden || '').trim().substring(0, 80), acik = String(p.aciklama || '').trim().substring(0, 200);
     if (!id) return outJson({ status: 'error', message: 'Kayıt kimliği yok' }, callback);
     if (!(tutar > 0) || tutar > 10000000) return outJson({ status: 'error', message: 'Tutar geçersiz' }, callback);
-    if (!kasaYontemGecerli(yontem)) return outJson({ status: 'error', message: yontem === 'Yemek çeki' ? 'Yemek çekinin firmasını seç' : /^Virman/.test(yontem) ? 'Virman: POS\'u kullanılan cariyi listeden seç' : 'Ödeme şeklini seç' }, callback);
+    if (!kasaYontemGecerli(yontem)) return outJson({ status: 'error', message: yontem === 'Yemek çeki' ? 'Yemek çekinin firmasını seç' : 'Ödeme şeklini seç' }, callback);
     if (teslim.length < 2) return outJson({ status: 'error', message: 'Ödeme yapanın adını yaz' }, callback);
+    // Virman: borçlu olduğumuz cari (POS'u kullanılan, ör. toptancı) ↔ alacaklı olduğumuz cari (genelde bu makbuzun carisi)
+    var virman = '';
+    if (yontem === 'Virman') {
+      var vp; try { vp = JSON.parse(String(p.virman || '{}')); } catch (ve) { vp = {}; }
+      var vch = kasaCariHarita(), vb = String(vp.b || '').trim(), va = String(vp.a || '').trim();
+      if (!vch[vb]) return outJson({ status: 'error', message: 'Virman: borçlu olduğumuz cariyi seç' }, callback);
+      if (!vch[va]) return outJson({ status: 'error', message: 'Virman: alacaklı olduğumuz cariyi seç' }, callback);
+      if (vb === va) return outJson({ status: 'error', message: 'Virman: iki cari aynı olamaz' }, callback);
+      virman = JSON.stringify({ borclu: { kod: vb, ad: vch[vb].ad }, alacakli: { kod: va, ad: vch[va].ad }, aciklama: String(vp.ac || '').trim().substring(0, 200) });
+    }
     var kasaAd = saha ? 'Saha' : String(p.kasa || '').trim();
     if (KASA_ADLAR.indexOf(kasaAd) === -1) return outJson({ status: 'error', message: 'Bu cihazın kasasını seç (Kasa 1, Kasa 2…)' }, callback);
     var lock = LockService.getScriptLock();
@@ -6949,7 +6957,7 @@ function kasaTahsilat(p, callback) {
       var cariAd = (ek2 && ek2.cariAd) || ((kasaCariHarita()[cariKod] || {}).ad) || (izin && izin[cariKod]) || cariKod;
       var onceki = oz2.guncel, kalan = onceki === null ? '' : kasaPara(onceki - tutar);
       var satir = [id, makbuz, zaman, tarih, ben, cariKod, cariAd, tutar, yontem, teslim, acik, oz2.erpBakiye === null ? '' : oz2.erpBakiye, onceki === null ? '' : onceki, kalan,
-        'aktif', 'bekliyor', '', '', '', '', '', kasaAd, seri];
+        'aktif', 'bekliyor', '', '', '', '', '', kasaAd, seri, virman];
       var sh = kasaSayfa('KasaTahsilat', KASA_TAH_BASLIK), hedef = sh.getLastRow() + 1;
       sh.getRange(hedef, 1, 1, 6).setNumberFormat('@');
       sh.getRange(hedef, 1, 1, satir.length).setValues([satir]);
@@ -7069,6 +7077,7 @@ function kasaMail(t, tur) {
       'Kasada tahsilat alındı. ERP\'ye OTOMATİK YAZILMADI — muhasebe ERP\'ye kasa tahsilatı olarak işlemeli.\n' +
       'ERP\'ye işlenince uygulama aynı tutarı ERP\'de görüp kendiliğinden "ERP\'de" yapar (saatte bir).\n\n') +
       'Makbuz no: ' + t.no + (t.seri ? '\nKasa: ' + t.kasa + ' — seri no ' + t.seri : '') + '\nTarih: ' + t.zaman + '\nCari: ' + t.cariAd + ' (' + t.cariKod + ')\nTutar: ' + trSayi(t.tutar, 2) + ' TL\nÖdeme şekli: ' + t.yontem +
+      (t.virman ? '\nVİRMAN — Borçlu olduğumuz cari: ' + t.virman.borclu.ad + ' (' + t.virman.borclu.kod + ')\n          Alacaklı olduğumuz cari: ' + t.virman.alacakli.ad + ' (' + t.virman.alacakli.kod + ')' + (t.virman.aciklama ? '\n          Virman açıklaması: ' + t.virman.aciklama : '') : '') +
       '\nÖdeme yapan: ' + t.teslimEden + '\nDüzenleyen (kasiyer): ' + t.personel + (t.aciklama ? '\nAçıklama: ' + t.aciklama : '') +
       '\n\nÖnceki bakiye: ' + tl(t.onceki) + '\nKalan bakiye: ' + tl(t.kalan) + '\n(ERP bakiyesi: ' + tl(t.erpBakiye) + ')' });
   return true;

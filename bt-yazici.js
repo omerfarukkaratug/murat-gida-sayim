@@ -306,6 +306,10 @@
   }
   async function yazdirTikla() {
     var btn = $('btyYazdir'); btn.disabled = true;
+    // sirayla: sayfalar tek tek basılır (ör. makbuz nüshaları); her sayfadan sonra kâğıdı koparması beklenir.
+    var sira = istek.sirayla ? (istek.sira || 0) : -1, tum = istek.tumSayfalar || (istek.tumSayfalar = istek.sayfalar.slice());
+    if (sira >= 0) istek.sayfalar = [tum[sira]];
+    var ad = function (i) { return (istek.sayfaAdlari && istek.sayfaAdlari[i]) || (i + 1) + '. sayfa'; };
     try {
       var a = ayarlariAl();
       durumYaz('⏳ Sayfa hazırlanıyor…');
@@ -315,7 +319,15 @@
       var bayt = r.t.dil === 'escpos' ? escpos(r.resimler, a) : r.t.dil === 'tspl' ? tspl(r.resimler, a, r.wmm, r.hmm) : zpl(r.resimler, a);
       durumYaz('⏳ Yazıcıya gönderiliyor…');
       await gonder(bayt, function (o) { $('btyIlerleme').style.width = Math.round(30 + o * 70) + '%'; });
-      durumYaz('✅ Gönderildi (' + r.resimler.length + ' sayfa). Çıktı gelmediyse yazıcı türünü kontrol et.', '#1a9f5c');
+      if (sira >= 0 && sira < tum.length - 1) {
+        istek.sira = sira + 1;
+        durumYaz('✅ <b>' + esc(ad(sira)) + '</b> basıldı.<br><b style="font-size:15px;">✂️ Kâğıdı kopardın mı?</b><br>Kopardıysan aşağıdaki düğmeye bas, <b>' + esc(ad(sira + 1)) + '</b> çıksın.', '#1a9f5c');
+        btn.textContent = '✂️ Kopardım — ' + ad(sira + 1) + ' yazdır';
+        btn.style.fontSize = '14px';
+        return;
+      }
+      if (sira >= 0) { btn.textContent = '🖨️ Baştan yazdır'; istek.sira = 0; }
+      durumYaz('✅ ' + (sira >= 0 ? 'Bitti: ' + tum.length + ' nüsha basıldı.' : 'Gönderildi (' + r.resimler.length + ' sayfa).') + ' Çıktı gelmediyse yazıcı türünü kontrol et.', '#1a9f5c');
       if (istek.bitti) try { istek.bitti(); } catch (e) { /* */ }
     } catch (e) {
       var m = String(e && e.message || e);
@@ -333,7 +345,7 @@
     if (istek.etiket && (a.tur === 'fis58' || a.tur === 'fis80') && !a.turSecildi) a.tur = 'tspl';
     kok = document.createElement('div'); kok.id = 'btyKok';
     kok.innerHTML = '<div class="k"><h3>🔵 Bluetooth yazıcıyla yazdır</h3>' +
-      '<div class="ip">' + esc(istek.baslik || 'Baskı') + ' · ' + istek.sayfalar.length + ' sayfa. Yazıcıyı açık ve telefona yakın tut; telefonun Bluetooth\'u açık olsun.</div>' +
+      '<div class="ip">' + esc(istek.baslik || 'Baskı') + ' · ' + istek.sayfalar.length + ' sayfa' + (istek.sirayla ? ' (tek tek basılır)' : '') + '. Yazıcıyı açık ve telefona yakın tut; telefonun Bluetooth\'u açık olsun.</div>' +
       '<label>Yazıcı türü</label><select id="btyTur">' + Object.keys(TURLER).map(function (k) { return '<option value="' + k + '"' + (a.tur === k ? ' selected' : '') + '>' + esc(TURLER[k].ad) + '</option>'; }).join('') + '</select>' +
       '<div id="btyEtiketAlan"><label>Etiket ölçüsü (mm)</label><div class="sat"><input id="btyW" type="number" inputmode="decimal" placeholder="genişlik" value="' + (a.w || '') + '"><input id="btyH" type="number" inputmode="decimal" placeholder="yükseklik" value="' + (a.h || '') + '"><input id="btyGap" type="number" inputmode="decimal" placeholder="boşluk" value="' + a.bosluk + '"></div>' +
       '<div class="ip">Genişlik × yükseklik × iki etiket arası boşluk.</div></div>' +
@@ -343,7 +355,7 @@
       '<div id="btyKesAlan" class="ip" style="margin-top:10px;"><input type="checkbox" id="btyKes" style="width:auto;"' + (a.kes ? ' checked' : '') + '> Sonunda kâğıdı kes (kesicisi olan yazıcı)</div>' +
       '<div class="durum" id="btyDurum"></div><div class="cubuk"><i id="btyIlerleme"></i></div>' +
       '<div class="onizleme" id="btyOnizleme"><div class="ip">Önizleme yazdırırken görünür.</div></div>' +
-      '<div class="sat" style="margin-top:12px;"><button type="button" id="btySec">🔍 Yazıcı seç</button><button type="button" class="ana" id="btyYazdir">🖨️ Yazdır</button></div>' +
+      '<div class="sat" style="margin-top:12px;"><button type="button" id="btySec">🔍 Yazıcı seç</button><button type="button" class="ana" id="btyYazdir">🖨️ ' + (istek.sirayla && istek.sayfaAdlari ? esc(istek.sayfaAdlari[0]) + ' yazdır' : 'Yazdır') + '</button></div>' +
       '<button type="button" id="btyKapat" style="width:100%;margin-top:8px;">Kapat</button></div>';
     document.body.appendChild(kok);
     alanlariGoster(); durumYaz();
